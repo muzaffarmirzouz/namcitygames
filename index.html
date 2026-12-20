@@ -104,9 +104,9 @@ header nav a:hover{text-decoration:underline;text-underline-offset:6px}
 .hall .panel{opacity:1;visibility:visible;transform:translate(0,-50%)}
 .panel h2{font-size:24px}
 .panel p{margin:10px 0 0;color:var(--soft)}
-.panel dl{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:20px 0}
-.panel dt{font-size:14px;color:var(--soft)}
-.panel dd{margin:0;font:700 19px var(--title)}
+.panel dl{display:grid;gap:10px;margin:20px 0}.panel dl div{display:flex;justify-content:space-between;align-items:baseline}
+.panel dt{font-size:16px;color:var(--soft)}
+.panel dd{margin:0;font-weight:700;font-size:19px;white-space:nowrap}
 .panel .acts{display:grid;gap:10px;margin-top:20px}
 .panel .tel{font-weight:700;font-size:18px;color:#fff}
 .bar{position:absolute;z-index:4;inset:auto 0 0;padding:70px clamp(16px,3vw,40px) 24px;display:flex;align-items:flex-end;gap:22px;background:linear-gradient(transparent,#07080fe6);opacity:0;visibility:hidden;transition:opacity .4s,visibility .4s;pointer-events:none}
@@ -126,8 +126,8 @@ header nav a:hover{text-decoration:underline;text-underline-offset:6px}
  header{gap:12px;padding-block:12px}header img{height:38px}header nav{gap:12px;font-size:14px}.lang button{min-width:31px;font-size:13px;padding:0}
  .intro{bottom:44px}
  .panel{top:auto;bottom:0;right:0;width:100%;border-radius:14px 14px 0 0;padding:18px 16px;transform:translateY(24px)}
- .hall .panel{transform:none}.panel h2{font-size:20px}.panel p{margin-top:6px}.panel dl{margin:12px 0;gap:8px;grid-template-columns:repeat(3,auto)}.panel dd{font-size:15px}.panel .acts{grid-template-columns:1fr 1fr;margin-top:12px}
- .panel .btn{padding:0 10px;font-size:15px}
+ .hall .panel{transform:none}.panel h2{font-size:20px}.panel p{margin-top:6px}.panel dl{margin:12px 0;gap:8px;grid-template-columns:repeat(3,auto)}.panel dl div{display:block}.panel dt{font-size:14px}.panel dd{font-size:15px}.panel .acts{grid-template-columns:1fr 1fr;margin-top:12px}
+ .panel .btn{padding:0 8px;font-size:14px;text-align:center;line-height:1.25}
  .bar{flex-direction:column;align-items:stretch;gap:14px;padding-bottom:16px}
  .tabs{margin:0;flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px}.tabs button{flex:none}
  .bar>.btn{align-self:flex-start;order:-1}

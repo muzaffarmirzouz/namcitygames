@@ -5,8 +5,7 @@ const $ = s => document.querySelector(s), stage = $('#stage'), T = window.THREE;
 const BRANCH = [{tel: '+998 99 691 91 91', color: 0xff1a26}, {tel: '+998 99 976 60 61', color: 0x1677ff}];
 // Nomlar va narxlar lang.js da. eye/look: xona ichidagi kamera; mark: maketdagi yorliq nuqtasi
 const ROOMS = [
-  {k: 'zal', p: 'standart', mark: [-5, 2.6, -2.4], eye: [.7, 1.75, 2.1], look: [-6, .95, -3.4]},
-  {k: 'vip', p: 'vip', mark: [5.8, 2.6, -3.6], eye: [9.5, 1.75, -.9], look: [4.2, 1, -5]},
+  {k: 'vip', p: 'vip', mark: [-5, 2.6, -2.4], eye: [.7, 1.75, 2.1], look: [-6, .95, -3.4]},
   {k: 'kabina', p: 'kabina', mark: [5.8, 2.6, 3.2], eye: [5.35, 1.75, 5.6], look: [2.3, 1, 1.6]},
   {k: 'bar', mark: [-7.6, 2.4, 4], eye: [-3.4, 1.7, 1.2], look: [-8.4, 1.15, 4.6]},
 ];
@@ -283,7 +282,7 @@ $('#start360').onclick = () => go360(1);
 marks.forEach(m => { $('#marks').append(m.e); m.e.onpointerenter = m.e.onfocus = () => hover(m.i); m.e.onpointerleave = m.e.onblur = () => hover(-1); });
 let hov = -1; function hover(i) { hov = i; marks.forEach(m => m.e.classList.toggle('on', m.mode === mode && m.i === i)); cv.style.cursor = i >= 0 ? 'pointer' : ''; }
 $('#toStreet').onclick = () => go('street'); $('#toHall').onclick = () => go('hall'); $('#home').onclick = () => mode !== 'street' && go('street');
-addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'street') go(mode === 'room' ? 'hall' : 'street'); if (mode === 'pano' && /Arrow(Left|Right)/.test(e.key) && !e.target.closest?.('.tabs')) { e.preventDefault(); pano.idle = false; pano.vy = e.key === 'ArrowRight' ? 1.4 : -1.4; } if (mode === 'room' && /Arrow(Left|Right)/.test(e.key)) { e.preventDefault(); go('room', (room + (e.key === 'ArrowRight' ? 1 : 3)) % 4); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'street') go(mode === 'room' ? 'hall' : 'street'); if (mode === 'pano' && /Arrow(Left|Right)/.test(e.key) && !e.target.closest?.('.tabs')) { e.preventDefault(); pano.idle = false; pano.vy = e.key === 'ArrowRight' ? 1.4 : -1.4; } if (mode === 'room' && /Arrow(Left|Right)/.test(e.key)) { e.preventDefault(); go('room', (room + (e.key === 'ArrowRight' ? 1 : 2)) % 3); } });
 
 /* ---------- sichqoncha / barmoq ---------- */
 const ray = new T.Raycaster(), box = new T.Box3(), hit = V();
@@ -291,7 +290,7 @@ function pick(e) { const r = cv.getBoundingClientRect(); ray.setFromCamera({x: (
   const test = (i, a, b, o) => { box.set(V(...a).add(o), V(...b).add(o)); if (ray.ray.intersectBox(box, hit)) { const d = hit.distanceTo(ray.ray.origin); if (d < bd) bd = d, best = i; } };
   if (mode === 'street') halls.forEach((h, i) => test(i, [-10.5, 0, -6.5], [10.5, 11, 8], h.root.position));
   if (mode === 'hall' && !cur) { [[6, [-10, 0, -6], [-6.8, 1, 6]], [5, [-6.8, 0, -6], [-1.8, 1, 6]], [8, [-1.8, 0, -6], [2.4, 1, 1.2]], [9, [2.4, 0, -6], [10, 1, 1.2]], [4, [-1.8, 0, 1.2], [10, 1, 6]]].forEach(b => test(b[0], b[1], b[2], halls[0].root.position)); return best; }
-  if (mode === 'hall') [[[-10, 0, -6], [1.5, .9, 2]], [[1.5, 0, -6], [10, .9, -.3]], [[1.5, 0, 0], [10, .9, 6]], [[-10, 0, 2], [-5, .9, 6]]].forEach((b, i) => test(i, b[0], b[1], halls[cur].root.position));
+  if (mode === 'hall') [[[-10, 0, -6], [1.5, .9, 2]], [[1.5, 0, 0], [10, .9, 6]], [[-10, 0, 2], [-5, .9, 6]], [[1.5, 0, -6], [10, .9, -.3]]].forEach((b, i) => test(i % 3, b[0], b[1], halls[cur].root.position));
   return best; }
 let dn = null;
 cv.onpointerdown = e => { dn = {x: e.clientX, y: e.clientY, m: 0}; cv.setPointerCapture(e.pointerId); };

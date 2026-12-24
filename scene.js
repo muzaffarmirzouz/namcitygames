@@ -234,8 +234,8 @@ function goal() { // joriy holat uchun kerakli kamera
   const o = halls[cur].root.position, tan = Math.tan(20 * Math.PI / 180), asp = W / HT;
   if (mode === 'street') return tall ? {p: V(smx * 4, 52 - smy * 2, Math.max(58, 14.5 / tan / asp + 2)), t: V(0, 2, -14), f: 40, dark: 0, ox: 0, oy: .06}
     : {p: V(smx * 6, 9 - smy * 3, Math.max(50, 31 / tan / asp)), t: V(0, 8.5, 0), f: 40, dark: 0, ox: 0, oy: .09};
-  if (mode === 'hall') { const side = W > 760, free = side ? (W - 390) / W : 1, r = Math.max((tall ? 9.2 : 12.8) / tan / asp / free, (tall ? 15 : 9.4) / tan / (side ? 1 : .62));
-    return {p: V(Math.sin(th) * Math.sin(ph), Math.cos(ph), Math.cos(th) * Math.sin(ph)).multiplyScalar(r).add(o), t: V(0, .4, 0).add(o), f: 40, dark: 1, ox: side ? 195 / W : 0, oy: side ? 0 : .17}; }
+  if (mode === 'hall') { const side = W > 760, free = side ? (W - 390) / W : 1, r = Math.max((tall ? 9.2 : 12.8) / tan / asp / free, (tall ? stage.hasAttribute('data-full') ? 15 : 11 : side ? 10.4 : 9.4) / tan / (side ? 1 : .62));
+    return {p: V(Math.sin(th) * Math.sin(ph), Math.cos(ph), Math.cos(th) * Math.sin(ph)).multiplyScalar(r).add(o), t: V(0, .4, 0).add(o), f: 40, dark: 1, ox: side ? 195 / W : 0, oy: side ? 0 : stage.hasAttribute('data-full') ? .17 : .1}; }
   const q = ROOMS[room], e = V(...q.eye).add(o), d = V(...q.look).sub(V(...q.eye)), a = Math.atan2(d.x, d.z) + yaw, b = Math.max(-1.1, Math.min(.9, Math.atan2(d.y, Math.hypot(d.x, d.z)) + pit));
   return {p: e, t: V(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(5).add(e), f: tall ? 78 : 62, dark: 1, ox: 0, oy: 0};
 }
@@ -267,7 +267,7 @@ function go(m, i) {
 }
 function ui() {
   const b = BRANCH[cur]; $('#bName').textContent = tr(`b${cur}n`); $('#bAddr').textContent = tr('a' + cur); $('#bTel').textContent = b.tel; $('#bTel').href = 'tel:' + b.tel.replace(/\s/g, '');
-  const N = pano.on && NODES[pano.n], q = N || ROOMS[room]; $('#rName').textContent = tr(q.k); $('#rText').textContent = info(q); $('#note').textContent = tr(mode === 'hall' && !cur ? 'note0' : 'note'); $('#start360').hidden = cur !== 0;
+  const N = pano.on && NODES[pano.n], q = N || ROOMS[room]; $('#rName').textContent = tr(q.k); $('#rText').textContent = info(q); $('#note').textContent = tr(mode === 'hall' && !cur ? 'note0' : 'note'); $('#start360').hidden = cur !== 0; $('#big').lastElementChild.textContent = tr(stage.hasAttribute('data-full') ? 'small' : 'big');
   TABS.forEach(t => { t.e.hidden = t.b !== cur; t.e.textContent = tr(t.k); t.e.setAttribute('aria-pressed', t.b ? t.i === room : t.i === pano.n || N && N.of === t.i); });
   marks.forEach(m => { m.e.hidden = m.mode !== mode || (m.b !== undefined && m.b !== cur) || (m.node !== undefined && m.node !== pano.n); if (m.mode === 'street') m.e.replaceChildren(tr('b' + m.i), el('small', {textContent: tr('in')})); else m.e.textContent = tr(m.k); });
   if (N) TABS.find(t => !t.b && t.e.getAttribute('aria-pressed') === 'true')?.e.scrollIntoView({block: 'nearest', inline: 'center'});
@@ -282,8 +282,15 @@ for (const n of [1, 4, 8, 9, 5, 7, 6, 2, 3]) { const N = NODES[n];
 $('#start360').onclick = () => go360(1);
 marks.forEach(m => { $('#marks').append(m.e); m.e.onpointerenter = m.e.onfocus = () => hover(m.i); m.e.onpointerleave = m.e.onblur = () => hover(-1); });
 let hov = -1; function hover(i) { hov = i; marks.forEach(m => m.e.classList.toggle('on', m.mode === mode && m.i === i)); cv.style.cursor = i >= 0 ? 'pointer' : ''; }
-$('#toStreet').onclick = () => go('street'); $('#toHall').onclick = () => go('hall'); $('#home').onclick = () => mode !== 'street' && go('street');
-addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'street') go(mode === 'room' ? 'hall' : 'street'); if (mode === 'pano' && /Arrow(Left|Right)/.test(e.key) && !e.target.closest?.('.tabs')) { e.preventDefault(); pano.idle = false; pano.vy = e.key === 'ArrowRight' ? 1.4 : -1.4; } if (mode === 'room' && /Arrow(Left|Right)/.test(e.key)) { e.preventDefault(); go('room', (room + (e.key === 'ArrowRight' ? 1 : 2)) % 3); } });
+$('#toStreet').onclick = () => go('street'); $('#toHall').onclick = () => go('hall'); $('#home').onclick = () => { if (mode !== 'street') go('street'); };
+/* ---------- ramka va to'liq ekran ---------- */
+const big = $('#big'), isFull = () => stage.hasAttribute('data-full');
+function setFull(on) { // iPhone'da brauzerning to'liq ekrani yo'q, shuning uchun sahifa ichida ham ishlaydi
+  stage.toggleAttribute('data-full', on); big.setAttribute('aria-pressed', on); big.lastElementChild.textContent = tr(on ? 'small' : 'big');
+  if (on) stage.requestFullscreen?.().catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+big.onclick = () => setFull(!isFull()); document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && isFull()) setFull(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (isFull()) setFull(false); else if (mode !== 'street') go(mode === 'street' || mode === 'hall' ? 'street' : 'hall'); } if (mode === 'pano' && /Arrow(Left|Right)/.test(e.key) && !e.target.closest?.('.tabs')) { e.preventDefault(); pano.idle = false; pano.vy = e.key === 'ArrowRight' ? 1.4 : -1.4; } if (mode === 'room' && /Arrow(Left|Right)/.test(e.key)) { e.preventDefault(); go('room', (room + (e.key === 'ArrowRight' ? 1 : 2)) % 3); } });
 
 /* ---------- sichqoncha / barmoq ---------- */
 const ray = new T.Raycaster(), box = new T.Box3(), hit = V();
@@ -295,7 +302,7 @@ function pick(e) { const r = cv.getBoundingClientRect(); ray.setFromCamera({x: (
   return best; }
 let dn = null;
 cv.onpointerdown = e => { dn = {x: e.clientX, y: e.clientY, m: 0}; cv.setPointerCapture(e.pointerId); };
-cv.onpointermove = e => { mx = e.clientX / W * 2 - 1; my = e.clientY / HT * 2 - 1;
+cv.onpointermove = e => { const bx = cv.getBoundingClientRect(); mx = (e.clientX - bx.left) / W * 2 - 1; my = (e.clientY - bx.top) / HT * 2 - 1;
   if (dn) { const dx = e.clientX - dn.x, dy = e.clientY - dn.y; dn.m += Math.abs(dx) + Math.abs(dy); dn.x = e.clientX; dn.y = e.clientY; if (dn.m > 6) stage.classList.add('drag');
     if (mode === 'hall') { th -= dx * .006; spin.v = 0; ph = Math.max(.35, Math.min(1.25, ph - dy * .004)); } if (mode === 'room') { yaw += dx * .004; pit += dy * .003; } if (pano.on) { pano.idle = false; const k = 2 * Math.atan(Math.tan(pc.fov * RAD / 2) * pc.aspect) / W * 1.15; pano.yaw -= dx * k; pano.pit += dy * k; pano.vy = -dx * k * 30; pano.vp = dy * k * 30; } }
   else if (e.pointerType === 'mouse' && mode !== 'room' && mode !== 'pano') { const i = pick(e); if (i !== hov) hover(i); } };
@@ -332,7 +339,9 @@ function step(dt, time) {
     h.front.intensity = (1.8 + h.hot * 3) * (1 - o); h.pad.material.opacity = me ? .22 + .12 * h.hot : .22 * (1 - dk); h.ceil.visible = me && cam.position.y < H; });
   const c = halls[cur].root.position; if (!cur) halls[0].ceil.visible = false; const inR = Math.max(0, Math.min(1, (6 - cam.position.y) / 4)) * dk; inner.position.copy(c); inner.children.forEach(l => l.intensity = l.userData.i * mix(.5, .85, dk)); sun.intensity = 1.15 * dk * (1 - inR * .72); sun.position.set(c.x - 8, 22, c.z + 9); sun.target.position.copy(c); hemi.intensity = mix(.55, .6, dk) - inR * .28;
   street.cars.forEach(k => { const u = k.userData; u.x += u.dir * u.v * dt * (calm ? 0 : 1); if (Math.abs(u.x) > 75) u.x = -75 * u.dir; k.position.set(u.x, 0, u.z + u.dir * 1.9); });
-  for (const m of marks) if (m.mode === mode) { P.copy(m.at()).project(cam); const w = m.e.offsetWidth, x = Math.max(8, Math.min(W - w - 8, (P.x + 1) / 2 * W - w / 2)), y = (1 - P.y) / 2 * HT - m.e.offsetHeight - 18; m.e.style.transform = `translate(${x}px,${Math.max(64, y)}px)`; m.e.style.opacity = tw ? Math.max(0, tw.k * 4 - 3) : 1; }
+  const put = []; // yorliqlar bir-birini yopmasin
+  for (const m of marks) if (m.mode === mode && !m.e.hidden) { P.copy(m.at()).project(cam); const w = m.e.offsetWidth, h = m.e.offsetHeight; put.push({m, w, h, x: Math.max(8, Math.min(W - w - 8, (P.x + 1) / 2 * W - w / 2)), y: Math.max(62, (1 - P.y) / 2 * HT - h - 18)}); }
+  put.sort((a, b) => a.y - b.y).forEach((q, i) => { for (const o of put.slice(0, i)) if (q.x < o.x + o.w + 4 && o.x < q.x + q.w + 4 && q.y < o.y + o.h + 4) q.y = o.y + o.h + 4; q.m.e.style.transform = `translate(${q.x}px,${q.y}px)`; q.m.e.style.opacity = tw ? Math.max(0, tw.k * 4 - 3) : 1; });
   R.render(scene, cam);
 }
 function frame(ms) { requestAnimationFrame(frame); if (!seen || window.HOLD) { last = ms; return; } const raw = (ms - last) / 1000, dt = Math.min(.05, raw); last = ms;

@@ -242,7 +242,7 @@ function goal() { // joriy holat uchun kerakli kamera
 /* ---------- haqiqiy 360° suratlar ---------- */
 const pano = {on: false, n: 0, yaw: 0, pit: 0, vy: 0, vp: 0, zoom: 0, idle: true, busy: false}, ps = new T.Scene(), pc = new T.PerspectiveCamera(70, 1, .1, 50);
 const ball360 = new T.Mesh(new T.SphereGeometry(20, 64, 40).scale(-1, 1, 1), new T.MeshBasicMaterial({toneMapped: false})); ps.add(ball360);
-const imgs = {}, load360 = (n, q) => imgs[n + q] ||= new Promise((ok, no) => { const i = new Image(); i.onload = () => (i.decode ? i.decode() : Promise.resolve()).then(() => ok(i), () => ok(i)); i.onerror = () => { delete imgs[n + q]; no(new Error('pano ' + n)); }; i.src = `pano/${n}${q}.webp`; });
+const imgs = {}, load360 = (n, q) => imgs[n + q] ||= new Promise((ok, no) => { const i = new Image(); i.onload = () => (i.decode ? i.decode() : Promise.resolve()).then(() => ok(i), () => ok(i)); i.onerror = () => { delete imgs[n + q]; no(new Error('pano ' + n)); }; i.src = `pano/${n}${q}.webp?v=2`; });
 const show360 = i => { const t = new T.Texture(i); t.encoding = T.sRGBEncoding; t.minFilter = T.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; const m = ball360.material, o = m.map; m.map = t; m.needsUpdate = !o; if (o) o.dispose(); };
 const dir360 = (y, p, d = 10) => V(-Math.cos(y) * Math.cos(p), Math.sin(p), -Math.sin(y) * Math.cos(p)).multiplyScalar(d), wait = ms => new Promise(r => setTimeout(r, ms)), fade = $('#fade'), RAD = Math.PI / 180;
 async function go360(n, link) { // xonaga yoki keyingi nuqtaga kirish
@@ -250,16 +250,17 @@ async function go360(n, link) { // xonaga yoki keyingi nuqtaga kirish
   try {
     const small = load360(n, 's'); if (link) { pano.vy = pano.vp = 0; pano.aim = link; } else if (NODES[n].mark && mode === 'hall') tw = {a: copy(pose), k: 0, d: .9, dive: V(...NODES[n].mark).add(halls[0].root.position)};
     fade.className = 'on'; const [i] = await Promise.all([small, wait(ms)]);
-    show360(i); tw = null; pano.aim = null; pano.on = true; pano.n = n; pano.zoom = 0; pano.yaw = NODES[n].at[0] * RAD; pano.pit = NODES[n].at[1] * RAD; pano.vy = pano.vp = 0; mode = 'pano'; stage.className = 'room pano'; ui();
+    show360(i); tw = null; pano.aim = null; pano.on = true; pano.n = n; pano.zoom = 0; pano.yaw = NODES[n].at[0] * RAD; pano.pit = NODES[n].at[1] * RAD; pano.vy = pano.vp = 0; mode = 'pano'; stage.className = 'room pano'; size(); ui();
     fade.className = ''; NODES[n].go.forEach(g => load360(g[0], 's').catch(() => {}));
-    const q = R.capabilities.maxTextureSize >= 8192 && Math.max(W, HT) * dpr > 1100 && W > 760 ? 'l' : 'm';
+    const need = W * R.getPixelRatio() * 360 / (tall ? 62 : 88), phone = matchMedia('(pointer:coarse)').matches, big = R.capabilities.maxTextureSize >= 8192, weak = (navigator.deviceMemory || 4) < 4;
+    const q = !big || weak ? 'm' : need > 5600 && !phone ? 'x' : 'l';
     load360(n, q).then(i => { if (pano.on && pano.n === n) show360(i); }).catch(() => {});
   } catch (e) { console.error(e); fade.className = ''; tw = null; pano.aim = null; $('#rText').textContent = tr('err'); }
   pano.busy = false;
 }
 const copy = a => ({...a, p: a.p.clone(), t: a.t.clone()});
 function go(m, i) {
-  if (pano.busy) return; if (pano.on) { pano.on = false; pano.idle = true; Object.assign(pose, copy(((mode = 'hall'), goal()))); fade.className = 'on'; setTimeout(() => fade.className = '', 60); if (m === 'hall') { tw = null; stage.className = m; ui(); return; } }
+  if (pano.busy) return; if (pano.on) { pano.on = false; pano.idle = true; size(); Object.assign(pose, copy(((mode = 'hall'), goal()))); fade.className = 'on'; setTimeout(() => fade.className = '', 60); if (m === 'hall') { tw = null; stage.className = m; ui(); return; } }
   if (m === 'hall' && mode === 'street') { cur = i; setLamps(i); th = tall ? 1.05 : .55; ph = tall ? .72 : .86; }
   const fromRoom = mode === 'room' && m === 'room'; if (m === 'room') { room = i; yaw = pit = 0; }
   mode = m; stage.className = m; tw = {a: copy(pose), k: 0, d: calm ? .01 : fromRoom ? 1.5 : 1.9, hop: fromRoom}; ui();
@@ -303,7 +304,8 @@ cv.onpointercancel = () => { dn = null; stage.classList.remove('drag'); }; cv.on
 
 /* ---------- o'lcham ---------- */
 let dpr = Math.min(devicePixelRatio || 1, 1.75);
-function size() { W = stage.clientWidth; HT = stage.clientHeight; tall = W / HT < .95; R.setPixelRatio(dpr); R.setSize(W, HT, false); cam.aspect = W / HT;
+function size() { W = stage.clientWidth; HT = stage.clientHeight; tall = W / HT < .95; R.setPixelRatio(pano.on ? Math.min(devicePixelRatio || 1, 3) : dpr); // suratlar doim to'liq aniqlikda
+  R.setSize(W, HT, false); cam.aspect = W / HT;
   halls[0].root.position.set(tall ? 0 : -15.5, 0, tall ? -30 : 0); halls[1].root.position.set(tall ? 0 : 15.5, 0, 0); if (!tw) Object.assign(pose, copy(goal())); }
 new ResizeObserver(size).observe(stage); new IntersectionObserver(x => seen = x[0].isIntersecting).observe(stage);
 
@@ -334,7 +336,7 @@ function step(dt, time) {
   R.render(scene, cam);
 }
 function frame(ms) { requestAnimationFrame(frame); if (!seen || window.HOLD) { last = ms; return; } const raw = (ms - last) / 1000, dt = Math.min(.05, raw); last = ms;
-  if (raw > .034) slow++; else slow = Math.max(0, slow - 1); if (slow > 50 && dpr > .8) { dpr = Math.max(.8, dpr * .8); slow = 0; size(); } step(dt, ms / 1000); }
+  if (pano.on) slow = 0; else if (raw > .034) slow++; else slow = Math.max(0, slow - 1); if (slow > 50 && dpr > .8) { dpr = Math.max(.8, dpr * .8); slow = 0; size(); } step(dt, ms / 1000); }
 addEventListener('ng-lang', ui); window.NG = {step, go, go360, pano, size}; setLamps(0); ui(); size(); step(0, 0); requestAnimationFrame(frame); $('#load').classList.add('off');
 }
 try { start(); } catch (e) { console.error(e); $('#load').classList.add('off'); $('#lede').dataset.t = 'no3d'; $('#lede').textContent = tr('no3d'); }

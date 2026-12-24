@@ -203,6 +203,8 @@ const street = new T.Group(); scene.add(street);
 
 /* ---------- filial binolari ---------- */
 const logo = new T.TextureLoader().load('logo.png'); logo.encoding = T.sRGBEncoding; logo.anisotropy = 8;
+const estTex = canvasTex(512, 112, () => {}), drawEst = () => { const c = estTex.image.getContext('2d'); c.clearRect(0, 0, 512, 112); c.font = '600 66px Unbounded, Onest, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('EST. 2016', 256, 60, 500); estTex.needsUpdate = true; };
+drawEst(); document.fonts?.load('600 66px Unbounded', 'EST. 2016').then(drawEst, () => {});
 const halls = BRANCH.map((b, i) => {
   const root = new T.Group(), {g, ceil} = i ? buildHall() : buildYangiBozor(new T.MeshBasicMaterial({map: logo, transparent: true, fog: false, toneMapped: false})); root.add(g); scene.add(root);
   const [wm, we] = winTex(14, 2, .6, .8), shellMats = [], keep = m => (shellMats.push(m), m);
@@ -210,7 +212,7 @@ const halls = BRANCH.map((b, i) => {
   const k = new Kit(); k.box(face, 0, 6.6, 0, 20.8, 7.2, 12.8); k.add(win, PLN, mat4(0, 6.1, 6.42, 20, 5.4)); for (const s of [-1, 1]) k.add(win, PLN, mat4(s * 10.42, 6.1, 0, 12, 5.4, 1, s * 1.571));
   for (const y of [3, 10.2]) k.box(black, 0, y, 0, 21.3, .34, 13.3); k.box(black, 0, 3.15, 7.1, 21.3, .2, 1.8);
   k.box(neon, 0, 3.05, 8.02, 21.3, .1, .06); k.box(neon, 0, 10.4, 6.66, 21.3, .08, .06); for (const s of [-1, 1]) { k.box(neon, s * 10.66, 6.6, 6.5, .08, 7, .08); k.box(neon, s * 10.66, 10.4, 0, .06, .08, 13.3); }
-  k.box(black, 0, 6.5, 6.6, 8.2, 5.6, .3); k.add(sign, PLN, mat4(0, 6.5, 6.78, 7.4, 4.9)); k.add(halo, PLN, mat4(0, 6.5, 6.5, 22, 15));
+  const est = keep(new T.MeshBasicMaterial({map: estTex, transparent: true, fog: false, toneMapped: false})); est.userData.o = 1; k.add(est, PLN, mat4(7.35, 9.5, 6.46, 5, 1.1)); k.box(black, 0, 6.5, 6.6, 8.2, 5.6, .3); k.add(sign, PLN, mat4(0, 6.5, 6.78, 7.4, 4.9)); k.add(halo, PLN, mat4(0, 6.5, 6.5, 22, 15));
   k.box(black, 6.5, 11, -2, 3, 1.4, 2.4); k.box(black, -6, 10.8, -1, 2, 1, 2);
   const shell = k.build(); root.add(shell);
   const pad = new T.Mesh(new T.PlaneGeometry(60, 46), light(b.color, softTex, .3)); pad.rotation.x = -Math.PI / 2; pad.position.y = -.3; root.add(pad);

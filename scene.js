@@ -232,8 +232,8 @@ let mode = 'street', cur = 0, room = 0, tall = false, W = 1, HT = 1, th = .5, ph
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), pose = {p: V(), t: V(), f: 40, dark: 0, ox: 0, oy: 0}, spin = {v: 0};
 function goal() { // joriy holat uchun kerakli kamera
   const o = halls[cur].root.position, tan = Math.tan(20 * Math.PI / 180), asp = W / HT;
-  if (mode === 'street') return tall ? {p: V(smx * 4, 52 - smy * 2, Math.max(58, 14.5 / tan / asp + 2)), t: V(0, 2, -14), f: 40, dark: 0, ox: 0, oy: .06}
-    : {p: V(smx * 6, 9 - smy * 3, Math.max(50, 31 / tan / asp)), t: V(0, 8.5, 0), f: 40, dark: 0, ox: 0, oy: .09};
+  if (mode === 'street') return tall ? {p: V(smx * 4, 52 - smy * 2, Math.max(58, 14.5 / tan / asp + 2)), t: V(0, 2, -14), f: 40, dark: 0, ox: 0, oy: .01}
+    : {p: V(smx * 6, 9 - smy * 3, Math.max(40, 33.5 / tan / asp)), t: V(0, 7.2, 0), f: 40, dark: 0, ox: 0, oy: 0};
   if (mode === 'hall') { const side = W > 760, free = side ? (W - 390) / W : 1, r = Math.max((tall ? 9.2 : 12.8) / tan / asp / free, (tall ? stage.hasAttribute('data-full') ? 15 : 11 : side ? 10.4 : 9.4) / tan / (side ? 1 : .62));
     return {p: V(Math.sin(th) * Math.sin(ph), Math.cos(ph), Math.cos(th) * Math.sin(ph)).multiplyScalar(r).add(o), t: V(0, .4, 0).add(o), f: 40, dark: 1, ox: side ? 195 / W : 0, oy: side ? 0 : stage.hasAttribute('data-full') ? .17 : .1}; }
   const q = ROOMS[room], e = V(...q.eye).add(o), d = V(...q.look).sub(V(...q.eye)), a = Math.atan2(d.x, d.z) + yaw, b = Math.max(-1.1, Math.min(.9, Math.atan2(d.y, Math.hypot(d.x, d.z)) + pit));
@@ -273,7 +273,7 @@ function ui() {
   if (N) TABS.find(t => !t.b && t.e.getAttribute('aria-pressed') === 'true')?.e.scrollIntoView({block: 'nearest', inline: 'center'});
 }
 const marks = [], TABS = [];
-BRANCH.forEach((b, i) => { const e = el('button', {onclick: () => go('hall', i)}); marks.push({e, mode: 'street', i, at: () => V(0, 12.4, 0).add(halls[i].root.position)}); });
+BRANCH.forEach((b, i) => { const e = el('button', {onclick: () => go('hall', i)}); marks.push({e, mode: 'street', i, at: () => (tall ? V(0, 10.4, 5) : V(0, 12.4, 0)).add(halls[i].root.position)}); });
 ROOMS.forEach((r, i) => { const e = el('button', {onclick: () => go('room', i)}); marks.push({e, mode: 'hall', b: 1, k: r.k, i, at: () => V(...r.mark).add(halls[cur].root.position)}); const t = el('button', {onclick: () => i !== room && go('room', i)}); $('#tabs').append(t); TABS.push({e: t, b: 1, i, k: r.k}); });
 for (const n of [1, 4, 8, 9, 5, 7, 6, 2, 3]) { const N = NODES[n];
   if (N.mark) marks.push({e: el('button', {onclick: () => go360(n)}), mode: 'hall', b: 0, k: N.k, i: n, at: () => V(...N.mark).add(halls[0].root.position)});
@@ -346,7 +346,9 @@ function step(dt, time) {
 }
 function frame(ms) { requestAnimationFrame(frame); if (!seen || window.HOLD) { last = ms; return; } const raw = (ms - last) / 1000, dt = Math.min(.05, raw); last = ms;
   if (pano.on) slow = 0; else if (raw > .034) slow++; else slow = Math.max(0, slow - 1); if (slow > 50 && dpr > .8) { dpr = Math.max(.8, dpr * .8); slow = 0; size(); } step(dt, ms / 1000); }
-addEventListener('ng-lang', ui); window.NG = {step, go, go360, pano, size}; setLamps(0); ui(); size(); step(0, 0); requestAnimationFrame(frame); $('#load').classList.add('off');
+addEventListener('ng-lang', ui); document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { // pastdagi suratlar sayrni o'sha xonada ochadi
+  if (cur) { cur = 0; setLamps(0); } if (mode === 'room') mode = 'street'; tw = null; th = tall ? 1.05 : .55; ph = tall ? .72 : .86; $('.frame').scrollIntoView({behavior: calm ? 'auto' : 'smooth', block: 'center'}); go360(+b.dataset.go); });
+window.NG = {step, go, go360, pano, size}; setLamps(0); ui(); size(); step(0, 0); requestAnimationFrame(frame); $('#load').classList.add('off');
 }
-try { start(); } catch (e) { console.error(e); $('#load').classList.add('off'); $('#lede').dataset.t = 'no3d'; $('#lede').textContent = tr('no3d'); }
+try { start(); } catch (e) { console.error(e); $('#load').classList.add('off'); $('.frame').hidden = true; document.querySelectorAll('.shot').forEach(b => { b.disabled = true; }); $('#lede').dataset.t = 'no3d'; $('#lede').textContent = tr('no3d'); }
 }

@@ -10,7 +10,8 @@ const ROOMS = [
   {k: 'kabina', p: 'kabina', mark: [5.8, 2.6, 3.2], eye: [5.35, 1.75, 5.6], look: [2.3, 1, 1.6]},
   {k: 'bar', mark: [-7.6, 2.4, 4], eye: [-3.4, 1.7, 1.2], look: [-8.4, 1.15, 4.6]},
 ];
-const info = r => r.p ? `${NGL.price[r.p]} ${tr('sum')}. ${tr(r.p + 'T')}` : tr(r.k + 'T');
+const info = r => r.p ? `${NGL.price[r.p]} ${tr('sum')}. ${tr((r.k === 'online' ? r.k : r.p) + 'T')}` : tr(r.k + 'T');
+const NODES = window.TOUR;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const el = (t, p = {}) => Object.assign(document.createElement(t), p);
 
@@ -75,19 +76,21 @@ const M = {
   chair: std(0x1c1e2b, {roughness: .5}), cr: std(0xe0141f, {roughness: .45}), cb: std(0x0d6fe8, {roughness: .45}), white: std(0xe9e8f2),
   sofa: std(0x2d3150, {roughness: .9}), nr: glow(0xff2a34), nb: glow(0x2f8bff), nw: glow(0xfff0d8), keys: glow(0x9a5bff),
   glass: new T.MeshStandardMaterial({color: 0x9cc4ff, transparent: true, opacity: .13, roughness: .05, metalness: .2, fog: false, depthWrite: false, side: T.DoubleSide}),
+  yel: std(0xf4cc12, {roughness: .5}), black: std(0x15161f, {roughness: .5}), tile: std(0x5d6070, {roughness: .4}), lilac: std(0x7a3f9c, {roughness: .35}), purple: std(0x3a1f63, {roughness: .8}), grass: std(0x1f5a2c, {roughness: 1}), pink: std(0xe85a9a, {roughness: .9}), mural: std(0xb8703a, {roughness: .9}),
+  np: glow(0xd36bff), ny: glow(0xffe23a), nt: glow(0x35e0ff), lp: light(0xb04bff, fallTex, .6), sp: light(0xc24dff, softTex, .5), sy: light(0xe8ff3a, softTex, .22), st: light(0x20d8ff, softTex, .4),
   lr: light(0xff2030, fallTex, .55), lb: light(0x1f78ff, fallTex, .55), sr: light(0xff2030, softTex, .4), sb: light(0x1f78ff, softTex, .4), sw: light(0xffb868, softTex, .35),
 };
 
 /* ---------- zal ---------- */
 const H = 2.8;
-function station(k, x, z, ry, c, n, wide = 1.3) {
-  k.base = mat4(x, 0, z, 1, 1, 1, ry); const acc = c ? M.cr : M.cb, neon = c ? M.nr : M.nb;
+function station(k, x, z, ry, c, n, wide = 1.3, sc = 1) {
+  k.base = mat4(x, 0, z, sc, sc, sc, ry); const acc = c ? M.cr : M.cb, neon = c ? M.nr : M.nb;
   k.add(M.desk, rbox(wide, .06, .72, .03), mat4(0, .74, 0)); for (const s of [-1, 1]) k.box(M.dark, s * (wide / 2 - .06), .36, 0, .05, .72, .6);
   k.box(neon, 0, .7, .345, wide - .1, .018, .018);
   k.add(M.dark, rbox(.8, .47, .04, .02), mat4(-.08, 1.14, -.16)); k.add(screens[n % 4], PLN, mat4(-.08, 1.14, -.134, .76, .43));
   k.box(M.dark, -.08, .86, -.2, .06, .2, .05); k.box(M.dark, -.08, .78, -.18, .3, .02, .2);
   k.box(M.dark, -.12, .785, .14, .46, .025, .16); k.box(M.keys, -.12, .8, .14, .42, .006, .12); k.box(M.dark, .24, .785, .15, .07, .03, .11);
-  k.box(M.dark, .47, 1, -.08, .22, .46, .46); k.box(neon, .47, 1, .155, .03, .38, .006); for (const y of [.88, 1.02, 1.16]) k.add(neon, CYL, mat4(.356, y, -.08, .12, .006, .12, 0, 0, 1.571));
+  if (wide > 1) k.box(M.dark, .47, 1, -.08, .22, .46, .46); if (wide > 1) k.box(neon, .47, 1, .155, .03, .38, .006); if (wide > 1) for (const y of [.88, 1.02, 1.16]) k.add(neon, CYL, mat4(.356, y, -.08, .12, .006, .12, 0, 0, 1.571));
   k.add(c ? M.sr : M.sb, PLN, mat4(0, .025, .3, 2, 2, 1, 0, -1.571));
   // kreslo
   const t = (rnd() - .5) * .7; k.base = k.base.clone().multiply(mat4(0, 0, .82, 1, 1, 1, t));
@@ -130,6 +133,49 @@ function buildHall() {
   const ceil = c.build(false); ceil.visible = false; g.add(ceil); return {g, ceil};
 }
 
+/* ---------- Yangi bozor zali: 360° suratlardagi joylashuv bo'yicha (o'lchamlar taxminiy) ---------- */
+function buildYangiBozor(sign) {
+  const k = new Kit(), wall = (x, z, w, d, m = M.black, h = H) => { k.box(m, x, h / 2, z, w, h, d); k.box(M.cap, x, h + .03, z, w + .02, .06, d + .02); };
+  const zWall = (x, a, b, doors, m) => { let z = a; for (const d of [...doors, null]) { const e = d === null ? b : d - .45; if (e > z) wall(x, (z + e) / 2, .14, e - z, m); if (d !== null) { z = d + .45; for (const s of [-1, 1]) k.box(M.yel, x, 1.1, d + s * .45, .2, 2.2, .1); k.box(M.yel, x, 2.25, d, .2, .16, 1); k.box(M.black, x, 2.26, d, .21, .17, .2); k.box(M.nb, x, 2.55, d, .22, .24, .5); } } };
+  const top = (m, x, z, w, d) => k.add(m, PLN, mat4(x, .035, z, w, d, 1, 0, -1.571));
+  k.box(M.base, 0, -.22, 0, 20.6, .4, 12.6);
+  k.box(M.tile, -5.9, 0, 0, 8.2, .04, 12); k.box(M.tile, 4.1, 0, 3.6, 11.8, .04, 4.8); k.box(M.purple, .3, 0, -2.4, 4.2, .04, 7.2); k.box(M.purple, 7.9, 0, -2.4, 4.2, .04, 7.2); k.box(M.lilac, 4.1, 0, -2.4, 3.4, .04, 7.2);
+  wall(0, -6.1, 20.4, .2); wall(-10.1, 0, .2, 12.4); wall(10.1, 0, .2, 12.4);
+  // qora-sariq zona: VIP 1-6 kabinalari
+  zWall(-6.8, -6, 6, [-3, 1, 5]); zWall(-5, -6, 1.4, [-5.2, .4]); zWall(-5, 2.6, 6, [5]); wall(-8.4, -2, 3.2, .14); wall(-8.4, 2, 3.2, .14); wall(-3.4, -2.3, 3.2, .14); wall(-3.4, 1.4, 3.2, .14); wall(-3.4, 2.6, 3.2, .14, M.grass);
+  wall(-1.8, -2.3, .14, 7.4); wall(-1.8, 4.3, .14, 3.4);
+  for (const z of [-4.2, 0, 3.6]) k.box(M.yel, -5.9, .03, z, 1.7, .02, .3);
+  for (const x of [-6.7, -5.1]) { k.box(M.nw, x, .1, -.6, .03, .04, 10.6); k.box(M.nw, x, 2.5, -.6, .03, .04, 10.6); }
+  for (let c = 0; c < 3; c++) for (let i = 0; i < 5; i++) { station(k, -9.6, -5.55 + c * 4 + i * .77, Math.PI / 2, c % 2, i + c, .93, .8); station(k, -2.24, [-5.6, -1.9, 2.95][c] + i * [.72, .72, .66][c], -Math.PI / 2, (c + 1) % 2, i + c + 1, .9, .72); }
+  for (const [x, z] of [[-8.4, -4], [-8.4, 0], [-8.4, 4], [-3.5, -4.2], [-3.5, -.4], [-3.5, 4.4]]) top(M.sy, x, z, 3.2, 3.6);
+  k.box(M.nr, -3.9, 1.7, 2.5, .5, .5, .04); k.box(M.nt, -3.3, 1.7, 2.5, .6, .5, .04);
+  // parda (bardan 5x5 zonaga)
+  for (let i = 0; i < 8; i++) k.box(i % 2 ? M.dark : M.black, -1.8, 1.2, 1.5 + i * .15, .05, 2.4, .15); k.box(M.nt, -1.72, 1.7, 2, .04, .4, .6);
+  // ikkita online zal va o'rtadagi neon yo'lak
+  for (const s of [-1, 1]) { const x = 4.1 + s * 1.7, o = 4.1 + s * 3.8;
+    k.box(M.purple, x, .5, -2.4, .14, 1, 7.2); k.box(M.glass, x, 1.75, -2.4, .05, 1.5, 6.6); k.box(M.cap, x, H + .03, -2.4, .16, .06, 7.2); k.box(M.purple, x, 2.65, -2.4, .14, .3, 7.2); for (const z of [-5.9, -2.4, 1.1]) k.box(M.purple, x, 1.4, z, .15, H, .3);
+    for (const y of [.55, .72]) for (const f of [-1, 1]) k.box(M.np, x + f * .09, y, -2.4, .03, .04, 6.4);
+    k.add(M.lp, PLN, mat4(x - s * .1, 1.2, -2.4, 7, 2, 1, -s * 1.571)); top(M.sp, o, -2.4, 5, 8);
+    wall(o - s * .35, 1.2, 2, .14); wall(o + s * 1.85, 1.2, .5, .14); k.box(M.glass, o - s * 1.6, 1.7, 1.2, .6, 1.4, .05); k.box(M.yel, o + s * 1.1, 1.05, 1.62, .9, 2.1, .06, s * .9);
+    for (let i = 0; i < 8; i++) station(k, x + s * .5, -5.55 + i * .84, s * Math.PI / 2, i % 2, i + (s > 0 ? 2 : 0), .98, .84); }
+  top(M.sp, 4.1, -2.4, 5, 9); top(M.sp, 4.1, -1, 4, 5); const ball = new T.IcosahedronGeometry(1, 1);
+  for (const [x, z, p] of [[4.1, -5.3, 1], [3, .6, 0], [5.2, -2.6, 0], [3, -3.2, 1]]) { k.add(M.white, CYL, mat4(x, .4, z, .42, .8, .42)); for (let i = 0; i < 4; i++) k.add(p ? M.pink : M.grass, ball, mat4(x + rnd() * .3 - .15, 1.15 + i * .26, z + rnd() * .3 - .15, .38 - i * .05, .28, .38 - i * .05)); }
+  k.box(M.black, 4.1, 2.55, 1.25, 3.4, .95, .18); k.add(sign, PLN, mat4(4.1, 2.58, 1.36, 1.25, .82)); k.box(M.nt, 2.95, 2.3, 1.36, .7, .04, .03); k.box(M.nr, 5.25, 2.3, 1.36, .7, .04, .03);
+  // bar, muzlatgichlar, suratli devor
+  k.add(M.black, rbox(2.6, .92, .62, .04), mat4(.7, .48, 3.6)); k.add(M.yel, rbox(2.7, .06, .74, .03), mat4(.7, .97, 3.6)); k.box(M.np, .7, .6, 3.93, 1.7, .12, .03); k.box(M.nt, .7, .06, 3.94, 2.5, .04, .03);
+  k.add(M.black, rbox(.62, 1.1, 1.7, .04), mat4(-.3, .56, 4.75)); k.add(M.wood, rbox(.74, .06, 1.8, .03), mat4(-.3, 1.13, 4.75)); k.box(M.nt, .04, 1.05, 4.75, .03, .04, 1.6); top(M.st, .9, 3.9, 4.6, 3.6);
+  k.box(M.dark, 1.5, 1.24, 3.55, .6, .36, .05); k.box(M.white, 1.5, 1.24, 3.58, .56, .32, .02);
+  const cans = [M.cr, M.cb, M.yel, M.nt, M.ny]; for (const y of [1.4, 1.8, 2.2]) { k.box(M.ny, -1.6, y - .03, 3.75, .26, .03, 1.5); for (let i = 0; i < 11; i++) k.add(cans[(i * 3 + y * 5 | 0) % 5], CYL, mat4(-1.58, y + .1, 3.1 + i * .13, .08, .22, .08)); }
+  k.box(M.mural, 9.98, 1.3, 2.4, .03, 2.4, 2.2); for (const z of [2, 2.8]) k.box(M.dark, 9.95, 1, z, .03, 1.7, .4); k.box(screens[1], 9.93, 2.3, 3.4, .04, .5, .9);
+  for (const z of [4, 4.8]) { k.box(M.white, 9.6, 1, z, .7, 2, .74); k.box(M.nw, 9.24, 1.05, z, .01, 1.7, .6); for (let y = 0; y < 5; y++) for (let i = 0; i < 5; i++) k.add(cans[(i + y) % 3], CYL, mat4(9.22, .4 + y * .33, z - .22 + i * .11, .04, .2, .08)); }
+  for (const y of [.4, .8, 1.2, 1.6]) { k.box(M.wood, 9.4, y, 5.65, 1, .04, .4); for (let i = 0; i < 6; i++) k.box(cans[(i + y * 5 | 0) % 3], 9 + i * .16, y + .1, 5.65, .13, .18, .2); }
+  station(k, 9.3, 2.2, -Math.PI / 2, 1, 1, .98, .9);
+  for (const [x, z] of [[2, 4.4], [6.4, 4.4]]) for (let s = 0; s < 3; s++) { const a = s * 2.094; k.box(M.ny, x + Math.cos(a) * .3, 2.75, z + Math.sin(a) * .3, .05, .04, 1.05, -a); }
+  for (const [x, w] of [[-5.9, 8.2], [.9, 5.2], [7.5, 5]]) k.box(M.glass, x, H / 2, 6.1, w, H, .05); k.box(M.cap, 0, H + .03, 6.1, 20.4, .06, .14);
+  for (const x of [-10, -1.8, 3.4, 4.9, 10]) k.box(M.dark, x, H / 2, 6.1, .12, H, .14); for (const x of [3.48, 4.82]) k.box(M.nw, x, 1.3, 6.1, .03, 2.6, .05);
+  const g = k.build(), ceil = new T.Group(); g.add(ceil); return {g, ceil};
+}
+
 /* ---------- ko'cha ---------- */
 const street = new T.Group(); scene.add(street);
 {
@@ -159,7 +205,7 @@ const street = new T.Group(); scene.add(street);
 /* ---------- filial binolari ---------- */
 const logo = new T.TextureLoader().load('logo.png'); logo.encoding = T.sRGBEncoding; logo.anisotropy = 8;
 const halls = BRANCH.map((b, i) => {
-  const root = new T.Group(), {g, ceil} = buildHall(); root.add(g); scene.add(root);
+  const root = new T.Group(), {g, ceil} = i ? buildHall() : buildYangiBozor(new T.MeshBasicMaterial({map: logo, transparent: true, fog: false, toneMapped: false})); root.add(g); scene.add(root);
   const [wm, we] = winTex(14, 2, .6, .8), shellMats = [], keep = m => (shellMats.push(m), m);
   const face = keep(std(0x2a2e45, {roughness: .55})), win = keep(new T.MeshStandardMaterial({map: wm, emissiveMap: we, emissive: 0xffffff, emissiveIntensity: .9, fog: false})), neon = keep(glow(b.color)), black = keep(std(0x0a0b12, {roughness: .3})), sign = keep(new T.MeshBasicMaterial({map: logo, transparent: true, fog: false, toneMapped: false})), halo = keep(light(b.color, softTex, .55)); halo.userData.o = .55;
   const k = new Kit(); k.box(face, 0, 6.6, 0, 20.8, 7.2, 12.8); k.add(win, PLN, mat4(0, 6.1, 6.42, 20, 5.4)); for (const s of [-1, 1]) k.add(win, PLN, mat4(s * 10.42, 6.1, 0, 12, 5.4, 1, s * 1.571));
@@ -178,6 +224,8 @@ const halls = BRANCH.map((b, i) => {
   const p = new T.PMREMGenerator(R); scene.environment = p.fromScene(s, .04).texture; p.dispose(); }
 const hemi = new T.HemisphereLight(0x93a4ff, 0x2a2038, .55); scene.add(hemi);
 const sun = new T.DirectionalLight(0xfff1e0, 0); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left: -13, right: 13, top: 11, bottom: -11, near: 1, far: 50}); sun.shadow.bias = -.0006; sun.shadow.normalBias = .03; scene.add(sun, sun.target);
+const LAMPS = [[[0xd8ddff, .75, -5.9, 2.4, -1, 11], [0xb45cff, 1.2, .3, 2.4, -2.6, 7], [0xb45cff, 1.2, 7.9, 2.4, -2.6, 7], [0xe070ff, 1.3, 4.1, 2.2, -1.6, 7], [0x7fc8ff, 1, 4, 2.4, 4.2, 9]], [[0xbcd0ff, .9, -5, 2.5, -3.2, 11], [0xff5a60, 1.1, 5.8, 2.4, -3, 8], [0xff5a60, .9, 3.8, 2.4, 3, 6], [0x4f9aff, 1, 7.8, 2.4, 3, 6], [0xffc27a, 1, -7.4, 2.3, 4, 7]]];
+const setLamps = b => inner.children.forEach((l, i) => { const [c, p, x, y, z, d] = LAMPS[b][i]; l.color.set(c); l.position.set(x, y, z); l.distance = d; l.userData.i = p; });
 const inner = new T.Group(); for (const [c, i, x, y, z, d] of [[0xbcd0ff, .9, -5, 2.5, -3.2, 11], [0xff5a60, 1.1, 5.8, 2.4, -3, 8], [0xff5a60, .9, 3.8, 2.4, 3, 6], [0x4f9aff, 1, 7.8, 2.4, 3, 6], [0xffc27a, 1, -7.4, 2.3, 4, 7]]) { const l = new T.PointLight(c, i, d, 1.4); l.position.set(x, y, z); l.userData.i = i; inner.add(l); } scene.add(inner);
 
 /* ---------- holat va kamera ---------- */
@@ -192,39 +240,66 @@ function goal() { // joriy holat uchun kerakli kamera
   const q = ROOMS[room], e = V(...q.eye).add(o), d = V(...q.look).sub(V(...q.eye)), a = Math.atan2(d.x, d.z) + yaw, b = Math.max(-1.1, Math.min(.9, Math.atan2(d.y, Math.hypot(d.x, d.z)) + pit));
   return {p: e, t: V(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(5).add(e), f: tall ? 78 : 62, dark: 1, ox: 0, oy: 0};
 }
+/* ---------- haqiqiy 360° suratlar ---------- */
+const pano = {on: false, n: 0, yaw: 0, pit: 0, vy: 0, vp: 0, zoom: 0, idle: true, busy: false}, ps = new T.Scene(), pc = new T.PerspectiveCamera(70, 1, .1, 50);
+const ball360 = new T.Mesh(new T.SphereGeometry(20, 64, 40).scale(-1, 1, 1), new T.MeshBasicMaterial({toneMapped: false})); ps.add(ball360);
+const imgs = {}, load360 = (n, q) => imgs[n + q] ||= new Promise((ok, no) => { const i = new Image(); i.onload = () => (i.decode ? i.decode() : Promise.resolve()).then(() => ok(i), () => ok(i)); i.onerror = () => { delete imgs[n + q]; no(new Error('pano ' + n)); }; i.src = `pano/${n}${q}.webp`; });
+const show360 = i => { const t = new T.Texture(i); t.encoding = T.sRGBEncoding; t.minFilter = T.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; const m = ball360.material, o = m.map; m.map = t; m.needsUpdate = !o; if (o) o.dispose(); };
+const dir360 = (y, p, d = 10) => V(-Math.cos(y) * Math.cos(p), Math.sin(p), -Math.sin(y) * Math.cos(p)).multiplyScalar(d), wait = ms => new Promise(r => setTimeout(r, ms)), fade = $('#fade'), RAD = Math.PI / 180;
+async function go360(n, link) { // xonaga yoki keyingi nuqtaga kirish
+  if (pano.busy) return; pano.busy = true; hover(-1); const ms = calm ? 0 : 420;
+  try {
+    const small = load360(n, 's'); if (link) { pano.vy = pano.vp = 0; pano.aim = link; } else if (NODES[n].mark && mode === 'hall') tw = {a: copy(pose), k: 0, d: .9, dive: V(...NODES[n].mark).add(halls[0].root.position)};
+    fade.className = 'on'; const [i] = await Promise.all([small, wait(ms)]);
+    show360(i); tw = null; pano.aim = null; pano.on = true; pano.n = n; pano.zoom = 0; pano.yaw = NODES[n].at[0] * RAD; pano.pit = NODES[n].at[1] * RAD; pano.vy = pano.vp = 0; mode = 'pano'; stage.className = 'room pano'; ui();
+    fade.className = ''; NODES[n].go.forEach(g => load360(g[0], 's').catch(() => {}));
+    const q = R.capabilities.maxTextureSize >= 8192 && Math.max(W, HT) * dpr > 1100 && W > 760 ? 'l' : 'm';
+    load360(n, q).then(i => { if (pano.on && pano.n === n) show360(i); }).catch(() => {});
+  } catch (e) { console.error(e); fade.className = ''; tw = null; pano.aim = null; $('#rText').textContent = tr('err'); }
+  pano.busy = false;
+}
 const copy = a => ({...a, p: a.p.clone(), t: a.t.clone()});
 function go(m, i) {
-  if (m === 'hall' && mode === 'street') { cur = i; th = tall ? 1.05 : .55; ph = tall ? .72 : .86; }
+  if (pano.busy) return; if (pano.on) { pano.on = false; pano.idle = true; Object.assign(pose, copy(((mode = 'hall'), goal()))); fade.className = 'on'; setTimeout(() => fade.className = '', 60); if (m === 'hall') { tw = null; stage.className = m; ui(); return; } }
+  if (m === 'hall' && mode === 'street') { cur = i; setLamps(i); th = tall ? 1.05 : .55; ph = tall ? .72 : .86; }
   const fromRoom = mode === 'room' && m === 'room'; if (m === 'room') { room = i; yaw = pit = 0; }
   mode = m; stage.className = m; tw = {a: copy(pose), k: 0, d: calm ? .01 : fromRoom ? 1.5 : 1.9, hop: fromRoom}; ui();
 }
 function ui() {
   const b = BRANCH[cur]; $('#bName').textContent = tr(`b${cur}n`); $('#bAddr').textContent = tr('a' + cur); $('#bTel').textContent = b.tel; $('#bTel').href = 'tel:' + b.tel.replace(/\s/g, '');
-  $('#rName').textContent = tr(ROOMS[room].k); $('#rText').textContent = info(ROOMS[room]);
-  [...$('#tabs').children].forEach((t, i) => { t.textContent = tr(ROOMS[i].k); t.setAttribute('aria-pressed', i === room); }); marks.forEach(m => { m.e.hidden = m.mode !== mode; m.mode === 'street' ? m.e.replaceChildren(tr('b' + m.i), el('small', {textContent: tr('in')})) : m.e.textContent = tr(ROOMS[m.i].k); });
+  const N = pano.on && NODES[pano.n], q = N || ROOMS[room]; $('#rName').textContent = tr(q.k); $('#rText').textContent = info(q); $('#note').textContent = tr(mode === 'hall' && !cur ? 'note0' : 'note'); $('#start360').hidden = cur !== 0;
+  TABS.forEach(t => { t.e.hidden = t.b !== cur; t.e.textContent = tr(t.k); t.e.setAttribute('aria-pressed', t.b ? t.i === room : t.i === pano.n || N && N.of === t.i); });
+  marks.forEach(m => { m.e.hidden = m.mode !== mode || (m.b !== undefined && m.b !== cur) || (m.node !== undefined && m.node !== pano.n); if (m.mode === 'street') m.e.replaceChildren(tr('b' + m.i), el('small', {textContent: tr('in')})); else m.e.textContent = tr(m.k); });
+  if (N) TABS.find(t => !t.b && t.e.getAttribute('aria-pressed') === 'true')?.e.scrollIntoView({block: 'nearest', inline: 'center'});
 }
-const marks = [];
+const marks = [], TABS = [];
 BRANCH.forEach((b, i) => { const e = el('button', {onclick: () => go('hall', i)}); marks.push({e, mode: 'street', i, at: () => V(0, 12.4, 0).add(halls[i].root.position)}); });
-ROOMS.forEach((r, i) => { const e = el('button', {onclick: () => go('room', i)}); marks.push({e, mode: 'hall', i, at: () => V(...r.mark).add(halls[cur].root.position)}); $('#tabs').append(el('button', {onclick: () => i !== room && go('room', i)})); });
+ROOMS.forEach((r, i) => { const e = el('button', {onclick: () => go('room', i)}); marks.push({e, mode: 'hall', b: 1, k: r.k, i, at: () => V(...r.mark).add(halls[cur].root.position)}); const t = el('button', {onclick: () => i !== room && go('room', i)}); $('#tabs').append(t); TABS.push({e: t, b: 1, i, k: r.k}); });
+for (const n of [1, 4, 8, 9, 5, 7, 6, 2, 3]) { const N = NODES[n];
+  if (N.mark) marks.push({e: el('button', {onclick: () => go360(n)}), mode: 'hall', b: 0, k: N.k, i: n, at: () => V(...N.mark).add(halls[0].root.position)});
+  if (N.tab) { const t = el('button', {onclick: () => n !== pano.n && go360(n)}); $('#tabs').append(t); TABS.push({e: t, b: 0, i: n, k: N.k}); }
+  for (const [to, y, p, name] of N.go) marks.push({e: el('button', {className: 'way', onclick: () => go360(to, [y * RAD, p * RAD])}), mode: 'pano', node: n, k: name || NODES[to].k, i: to, dir: dir360(y * RAD, p * RAD)}); }
+$('#start360').onclick = () => go360(1);
 marks.forEach(m => { $('#marks').append(m.e); m.e.onpointerenter = m.e.onfocus = () => hover(m.i); m.e.onpointerleave = m.e.onblur = () => hover(-1); });
 let hov = -1; function hover(i) { hov = i; marks.forEach(m => m.e.classList.toggle('on', m.mode === mode && m.i === i)); cv.style.cursor = i >= 0 ? 'pointer' : ''; }
 $('#toStreet').onclick = () => go('street'); $('#toHall').onclick = () => go('hall'); $('#home').onclick = () => mode !== 'street' && go('street');
-addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'street') go(mode === 'room' ? 'hall' : 'street'); if (mode === 'room' && /Arrow(Left|Right)/.test(e.key)) { e.preventDefault(); go('room', (room + (e.key === 'ArrowRight' ? 1 : 3)) % 4); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'street') go(mode === 'room' ? 'hall' : 'street'); if (mode === 'pano' && /Arrow(Left|Right)/.test(e.key) && !e.target.closest?.('.tabs')) { e.preventDefault(); pano.idle = false; pano.vy = e.key === 'ArrowRight' ? 1.4 : -1.4; } if (mode === 'room' && /Arrow(Left|Right)/.test(e.key)) { e.preventDefault(); go('room', (room + (e.key === 'ArrowRight' ? 1 : 3)) % 4); } });
 
 /* ---------- sichqoncha / barmoq ---------- */
 const ray = new T.Raycaster(), box = new T.Box3(), hit = V();
 function pick(e) { const r = cv.getBoundingClientRect(); ray.setFromCamera({x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2}, cam); let best = -1, bd = 1e9;
   const test = (i, a, b, o) => { box.set(V(...a).add(o), V(...b).add(o)); if (ray.ray.intersectBox(box, hit)) { const d = hit.distanceTo(ray.ray.origin); if (d < bd) bd = d, best = i; } };
   if (mode === 'street') halls.forEach((h, i) => test(i, [-10.5, 0, -6.5], [10.5, 11, 8], h.root.position));
+  if (mode === 'hall' && !cur) { [[6, [-10, 0, -6], [-6.8, 1, 6]], [5, [-6.8, 0, -6], [-1.8, 1, 6]], [8, [-1.8, 0, -6], [2.4, 1, 1.2]], [9, [2.4, 0, -6], [10, 1, 1.2]], [4, [-1.8, 0, 1.2], [10, 1, 6]]].forEach(b => test(b[0], b[1], b[2], halls[0].root.position)); return best; }
   if (mode === 'hall') [[[-10, 0, -6], [1.5, .9, 2]], [[1.5, 0, -6], [10, .9, -.3]], [[1.5, 0, 0], [10, .9, 6]], [[-10, 0, 2], [-5, .9, 6]]].forEach((b, i) => test(i, b[0], b[1], halls[cur].root.position));
   return best; }
 let dn = null;
 cv.onpointerdown = e => { dn = {x: e.clientX, y: e.clientY, m: 0}; cv.setPointerCapture(e.pointerId); };
 cv.onpointermove = e => { mx = e.clientX / W * 2 - 1; my = e.clientY / HT * 2 - 1;
   if (dn) { const dx = e.clientX - dn.x, dy = e.clientY - dn.y; dn.m += Math.abs(dx) + Math.abs(dy); dn.x = e.clientX; dn.y = e.clientY; if (dn.m > 6) stage.classList.add('drag');
-    if (mode === 'hall') { th -= dx * .006; spin.v = 0; ph = Math.max(.35, Math.min(1.25, ph - dy * .004)); } if (mode === 'room') { yaw += dx * .004; pit += dy * .003; } }
-  else if (e.pointerType === 'mouse' && mode !== 'room') { const i = pick(e); if (i !== hov) hover(i); } };
-cv.onpointerup = e => { const tap = dn && dn.m < 7; dn = null; stage.classList.remove('drag'); if (tap && !tw) { const i = pick(e); if (i >= 0) { hover(-1); mode === 'street' ? go('hall', i) : mode === 'hall' && go('room', i); } } };
+    if (mode === 'hall') { th -= dx * .006; spin.v = 0; ph = Math.max(.35, Math.min(1.25, ph - dy * .004)); } if (mode === 'room') { yaw += dx * .004; pit += dy * .003; } if (pano.on) { pano.idle = false; const k = 2 * Math.atan(Math.tan(pc.fov * RAD / 2) * pc.aspect) / W * 1.15; pano.yaw -= dx * k; pano.pit += dy * k; pano.vy = -dx * k * 30; pano.vp = dy * k * 30; } }
+  else if (e.pointerType === 'mouse' && mode !== 'room' && mode !== 'pano') { const i = pick(e); if (i !== hov) hover(i); } };
+cv.onpointerup = e => { const tap = dn && dn.m < 7; dn = null; stage.classList.remove('drag'); if (tap && !tw) { const i = pick(e); if (i >= 0) { hover(-1); mode === 'street' ? go('hall', i) : mode === 'hall' && (cur ? go('room', i) : go360(i)); } } };
 cv.onpointercancel = () => { dn = null; stage.classList.remove('drag'); }; cv.onpointerleave = () => hover(-1);
 
 /* ---------- o'lcham ---------- */
@@ -236,24 +311,32 @@ new ResizeObserver(size).observe(stage); new IntersectionObserver(x => seen = x[
 /* ---------- kadr ---------- */
 const ease = k => k < .5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2, mix = (a, b, k) => a + (b - a) * k;
 let last = 0, slow = 0, P = V();
+function step360(dt) {
+  if (pano.aim) { const k = Math.min(1, dt * 5); let d = pano.aim[0] - pano.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); pano.yaw += d * k; pano.pit += (pano.aim[1] - pano.pit) * k; pano.zoom = Math.min(1, pano.zoom + dt * 2.4); }
+  else if (!dn) { if (pano.idle && !calm) pano.yaw += dt * .035; pano.yaw += pano.vy * dt; pano.pit += pano.vp * dt; const f = Math.exp(-dt * 4); pano.vy *= f; pano.vp *= f; }
+  pano.pit = Math.max(-1.15, Math.min(1.25, pano.pit)); pc.aspect = W / HT; const h = tall ? 62 : 88; pc.fov = Math.min(84, 2 * Math.atan(Math.tan(h * RAD / 2) / pc.aspect) / RAD) * (1 - .3 * ease(pano.zoom)); pc.updateProjectionMatrix(); pc.lookAt(dir360(pano.yaw, pano.pit)); pc.updateMatrixWorld();
+  for (const m of marks) if (m.mode === 'pano' && m.node === pano.n) { P.copy(m.dir).applyMatrix4(pc.matrixWorldInverse); const w = m.e.offsetWidth, vis = P.z < -1; P.copy(m.dir).project(pc); const x = (P.x + 1) / 2 * W - w / 2, y = (1 - P.y) / 2 * HT - m.e.offsetHeight / 2, ok = vis && x > -w && x < W; m.e.style.visibility = ok ? '' : 'hidden'; if (ok) { m.e.style.transform = `translate(${x}px,${Math.max(70, y)}px)`; m.e.style.opacity = pano.aim ? 0 : 1; } }
+  R.render(ps, pc);
+}
 function step(dt, time) {
+  if (pano.on) return step360(dt);
   smx += (mx - smx) * Math.min(1, dt * 3); smy += (my - smy) * Math.min(1, dt * 3); if (mode === 'hall' && !dn && !tw && !calm) th += Math.cos(time * .25) * .035 * dt;
   const g = goal();
-  if (tw) { tw.k = Math.min(1, tw.k + dt / tw.d); const e = ease(tw.k), a = tw.a; pose.p.lerpVectors(a.p, g.p, e); pose.t.lerpVectors(a.t, g.t, e); if (tw.hop) { const up = Math.sin(e * Math.PI); pose.p.y += up * 7; } for (const k of ['f', 'dark', 'ox', 'oy']) pose[k] = mix(a[k], g[k], e); if (tw.k >= 1) tw = null; }
+  if (tw) { tw.k = Math.min(1, tw.k + dt / tw.d); const e = ease(tw.k), a = tw.a; pose.p.lerpVectors(a.p, g.p, e); pose.t.lerpVectors(a.t, g.t, e); if (tw.dive) { pose.p.lerpVectors(a.p, tw.dive, e * .8); pose.t.lerpVectors(a.t, tw.dive, e); } if (tw.hop) { const up = Math.sin(e * Math.PI); pose.p.y += up * 7; } for (const k of ['f', 'dark', 'ox', 'oy']) pose[k] = mix(a[k], g[k], e); if (tw.k >= 1) tw = null; }
   else Object.assign(pose, g);
   cam.position.copy(pose.p); cam.lookAt(pose.t); cam.fov = pose.f; cam.setViewOffset(W, HT, pose.ox * W, pose.oy * HT, W, HT); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   const dk = pose.dark; scene.fog.near = mix(60, .1, Math.min(1, dk * 1.3)); scene.fog.far = mix(260, 1, Math.min(1, dk * 1.15) ** .5); street.sky.material.color.setScalar(1 - dk); street.visible = dk < .999; scene.background = BG;
   halls.forEach((h, i) => { const me = i === cur, o = me ? dk : 0; h.root.visible = me || dk < .75; h.hot += ((mode === 'street' && hov === i ? 1 : 0) - h.hot) * Math.min(1, dt * 7); const up = Math.min(1, o * 1.25); h.shell.position.y = up * up * 16; h.shell.visible = o < .78;
     const op = 1 - Math.max(0, Math.min(1, (o - .3) / .45)); for (const m of h.shellMats) { if (!m.userData.o && !m.map?.image?.src) m.transparent = op < 1; m.opacity = op * (m.userData.o ? m.userData.o * (1 + h.hot * .9) : 1); }
     h.front.intensity = (1.8 + h.hot * 3) * (1 - o); h.pad.material.opacity = me ? .22 + .12 * h.hot : .22 * (1 - dk); h.ceil.visible = me && cam.position.y < H; });
-  const c = halls[cur].root.position, inR = Math.max(0, Math.min(1, (6 - cam.position.y) / 4)) * dk; inner.position.copy(c); inner.children.forEach(l => l.intensity = l.userData.i * mix(.5, .85, dk)); sun.intensity = 1.15 * dk * (1 - inR * .72); sun.position.set(c.x - 8, 22, c.z + 9); sun.target.position.copy(c); hemi.intensity = mix(.55, .6, dk) - inR * .28;
+  const c = halls[cur].root.position; if (!cur) halls[0].ceil.visible = false; const inR = Math.max(0, Math.min(1, (6 - cam.position.y) / 4)) * dk; inner.position.copy(c); inner.children.forEach(l => l.intensity = l.userData.i * mix(.5, .85, dk)); sun.intensity = 1.15 * dk * (1 - inR * .72); sun.position.set(c.x - 8, 22, c.z + 9); sun.target.position.copy(c); hemi.intensity = mix(.55, .6, dk) - inR * .28;
   street.cars.forEach(k => { const u = k.userData; u.x += u.dir * u.v * dt * (calm ? 0 : 1); if (Math.abs(u.x) > 75) u.x = -75 * u.dir; k.position.set(u.x, 0, u.z + u.dir * 1.9); });
   for (const m of marks) if (m.mode === mode) { P.copy(m.at()).project(cam); const w = m.e.offsetWidth, x = Math.max(8, Math.min(W - w - 8, (P.x + 1) / 2 * W - w / 2)), y = (1 - P.y) / 2 * HT - m.e.offsetHeight - 18; m.e.style.transform = `translate(${x}px,${Math.max(64, y)}px)`; m.e.style.opacity = tw ? Math.max(0, tw.k * 4 - 3) : 1; }
   R.render(scene, cam);
 }
 function frame(ms) { requestAnimationFrame(frame); if (!seen || window.HOLD) { last = ms; return; } const raw = (ms - last) / 1000, dt = Math.min(.05, raw); last = ms;
   if (raw > .034) slow++; else slow = Math.max(0, slow - 1); if (slow > 50 && dpr > .8) { dpr = Math.max(.8, dpr * .8); slow = 0; size(); } step(dt, ms / 1000); }
-addEventListener('ng-lang', ui); window.NG = {step, go, size}; ui(); size(); step(0, 0); requestAnimationFrame(frame); $('#load').classList.add('off');
+addEventListener('ng-lang', ui); window.NG = {step, go, go360, pano, size}; setLamps(0); ui(); size(); step(0, 0); requestAnimationFrame(frame); $('#load').classList.add('off');
 }
 try { start(); } catch (e) { console.error(e); $('#load').classList.add('off'); $('#lede').dataset.t = 'no3d'; $('#lede').textContent = tr('no3d'); }
 }

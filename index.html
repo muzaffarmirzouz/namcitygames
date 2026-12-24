@@ -114,11 +114,17 @@ header nav a:hover{text-decoration:underline;text-underline-offset:6px}
 .room .bar>*{pointer-events:auto}
 .bar h2{font-size:clamp(22px,2.4vw,32px)}
 .bar p{margin:6px 0 0;color:#dcdcea}
-.tabs{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-.tabs button{min-height:44px;padding:0 16px;border:0;border-radius:6px;background:#1b1d2ce6;font-weight:500}
+.tabs{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.bar>.btn{flex:none}@media(min-width:1100px){.tabs{flex:none;gap:6px}.tabs button{padding:0 13px}}
+.tabs button{white-space:nowrap;min-height:44px;padding:0 16px;border:0;border-radius:6px;background:#1b1d2ce6;font-weight:500}
 .tabs button[aria-pressed=true]{background:#fff;color:#0b0c14;font-weight:700}
 #note{position:absolute;z-index:3;right:clamp(16px,3vw,40px);bottom:16px;font-size:13px;color:var(--soft);margin:0}
 .hall #note{right:auto;left:clamp(16px,3vw,40px)}.room #note{display:none}
+#fade{position:absolute;z-index:3;inset:0;background:#05060c;opacity:0;pointer-events:none;transition:opacity .4s}#fade.on{opacity:1}
+#start360{background:#f5121d;color:#fff}
+#marks .way{background:#fff;color:#0b0c14;border-radius:23px;min-height:46px;padding:0 20px 0 16px;transition:opacity .25s,background .2s}#marks .way::before{content:"";display:inline-block;width:9px;height:9px;border:solid;border-width:3px 3px 0 0;transform:rotate(-45deg) translate(-2px,2px);margin-right:12px}#marks .way::after{display:none}
+#marks .way:hover,#marks .way.on{background:#f5121d;color:#fff}
+.pano #gl{cursor:grab}
 #load{position:absolute;z-index:6;inset:0;display:grid;place-items:center;background:var(--bg);transition:opacity .7s,visibility .7s}
 #load.off{opacity:0;visibility:hidden}
 #load img{width:min(260px,60vw)}
@@ -126,10 +132,10 @@ header nav a:hover{text-decoration:underline;text-underline-offset:6px}
  header{gap:12px;padding-block:12px}header img{height:38px}header nav{gap:12px;font-size:14px}.lang button{min-width:31px;font-size:13px;padding:0}
  .intro{bottom:44px}
  .panel{top:auto;bottom:0;right:0;width:100%;border-radius:14px 14px 0 0;padding:18px 16px;transform:translateY(24px)}
- .hall .panel{transform:none}.panel h2{font-size:20px}.panel p{margin-top:6px}.panel dl{margin:12px 0;gap:8px;grid-template-columns:repeat(3,auto)}.panel dl div{display:block}.panel dt{font-size:14px}.panel dd{font-size:15px}.panel .acts{grid-template-columns:1fr 1fr;margin-top:12px}
+ .hall .panel{transform:none}.panel h2{font-size:20px}.panel p{margin-top:6px}.panel dl{margin:12px 0;gap:8px;grid-template-columns:repeat(3,auto)}.panel dl div{display:block}.panel dt{font-size:14px}.panel dd{font-size:15px}.panel .acts{grid-template-columns:1fr 1fr;margin-top:12px}#start360{grid-column:1/-1}
  .panel .btn{padding:0 8px;font-size:14px;text-align:center;line-height:1.25}
  .bar{flex-direction:column;align-items:stretch;gap:14px;padding-bottom:16px}
- .tabs{margin:0;flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px}.tabs button{flex:none}
+ .tabs{margin:0;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;margin-inline:-16px;padding-inline:16px}.tabs button{flex:none}
  .bar>.btn{align-self:flex-start;order:-1}
  .hall #note{display:none}#note{left:16px;right:auto}
  #marks button{font-size:13px;padding:6px 10px}#marks small{display:none!important}.street #marks small{display:block!important}
@@ -145,10 +151,11 @@ header nav a:hover{text-decoration:underline;text-underline-offset:6px}
     <h2 id="bName"></h2><p id="bAddr"></p>
     <dl><div><dt data-t="standart"></dt><dd><span data-p="standart"></span> <span data-t="sum"></span></dd></div><div><dt data-t="kabina"></dt><dd><span data-p="kabina"></span> <span data-t="sum"></span></dd></div><div><dt data-t="vip"></dt><dd><span data-p="vip"></span> <span data-t="sum"></span></dd></div></dl>
     <a class="tel" id="bTel"></a>
-    <div class="acts"><a class="btn" href="https://t.me/namcity_games" target="_blank" rel="noopener" data-t="tg"></a><button class="btn dim" id="toStreet" data-t="street"></button></div>
+    <div class="acts"><button class="btn" id="start360" data-t="start"></button><a class="btn" href="https://t.me/namcity_games" target="_blank" rel="noopener" data-t="tg"></a><button class="btn dim" id="toStreet" data-t="street"></button></div>
   </aside>
   <div class="bar"><button class="btn dim" id="toHall" data-t="hall"></button><div aria-live="polite"><h2 id="rName"></h2><p id="rText"></p></div><div class="tabs" id="tabs"></div></div>
   <p id="note" data-t="note"></p>
+  <div id="fade"></div>
   <div id="load"><img src="logo.png" alt=""></div>
 </section>
 
@@ -183,8 +190,9 @@ footer a{padding:10px 0}
   </div></section>
 <footer><span>© 2026 Namcity Games, Namangan</span><a href="https://t.me/namcity_games" target="_blank" rel="noopener">Telegram</a><a href="https://instagram.com/namcitygames" target="_blank" rel="noopener">Instagram</a></footer>
 
-<script src="lang.js"></script>
+<script src="lang.js?v=3"></script>
 <script src="three.min.js"></script>
-<script src="scene.js"></script>
+<script src="tour.js?v=3"></script>
+<script src="scene.js?v=3"></script>
 </body>
 </html>

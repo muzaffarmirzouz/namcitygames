@@ -18,7 +18,7 @@ function start() {
 const cv = $('#gl');
 const R = new T.WebGLRenderer({canvas: cv, antialias: true, powerPreference: 'high-performance'});
 R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.15;
-R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.shadowMap.autoUpdate = false; // soya faqat o'zgarganda hisoblanadi
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, .1, 600);
 const BG = new T.Color(0x080a16); scene.background = BG; scene.fog = new T.Fog(BG, 60, 260);
 
@@ -214,7 +214,7 @@ const halls = BRANCH.map((b, i) => {
   k.box(neon, 0, 3.05, 8.02, 21.3, .1, .06); k.box(neon, 0, 10.4, 6.66, 21.3, .08, .06); for (const s of [-1, 1]) { k.box(neon, s * 10.66, 6.6, 6.5, .08, 7, .08); k.box(neon, s * 10.66, 10.4, 0, .06, .08, 13.3); }
   const est = keep(new T.MeshBasicMaterial({map: estTex, transparent: true, fog: false, toneMapped: false})); est.userData.o = 1; k.add(est, PLN, mat4(7.35, 9.5, 6.46, 5, 1.1)); k.box(black, 0, 6.5, 6.6, 8.2, 5.6, .3); k.add(sign, PLN, mat4(0, 6.5, 6.78, 7.4, 4.9)); k.add(halo, PLN, mat4(0, 6.5, 6.5, 22, 15));
   k.box(black, 6.5, 11, -2, 3, 1.4, 2.4); k.box(black, -6, 10.8, -1, 2, 1, 2);
-  const shell = k.build(); root.add(shell);
+  const shell = k.build(); shell.traverse(o => o.castShadow = false); root.add(shell);
   const pad = new T.Mesh(new T.PlaneGeometry(60, 46), light(b.color, softTex, .3)); pad.rotation.x = -Math.PI / 2; pad.position.y = -.3; root.add(pad);
   const front = new T.PointLight(b.color, 2.2, 26, 1.6); front.position.set(0, 3, 10); root.add(front);
   return {root, g, ceil, shell, shellMats, pad, front, open: 0, hot: 0};
@@ -242,34 +242,67 @@ function goal() { // joriy holat uchun kerakli kamera
   return {p: e, t: V(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(5).add(e), f: tall ? 78 : 62, dark: 1, ox: 0, oy: 0};
 }
 /* ---------- haqiqiy 360° suratlar ---------- */
-const pano = {on: false, n: 0, yaw: 0, pit: 0, vy: 0, vp: 0, zoom: 0, idle: true, busy: false}, ps = new T.Scene(), pc = new T.PerspectiveCamera(70, 1, .1, 50);
-const ball360 = new T.Mesh(new T.SphereGeometry(20, 64, 40).scale(-1, 1, 1), new T.MeshBasicMaterial({toneMapped: false})); ps.add(ball360);
-const imgs = {}, load360 = (n, q) => imgs[n + q] ||= new Promise((ok, no) => { const i = new Image(); i.onload = () => (i.decode ? i.decode() : Promise.resolve()).then(() => ok(i), () => ok(i)); i.onerror = () => { delete imgs[n + q]; no(new Error('pano ' + n)); }; i.src = `pano/${n}${q}.webp?v=2`; });
-const show360 = i => { const t = new T.Texture(i); t.encoding = T.sRGBEncoding; t.minFilter = T.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; const m = ball360.material, o = m.map; m.map = t; m.needsUpdate = !o; if (o) o.dispose(); };
+const pano = {on: false, n: 0, yaw: 0, pit: 0, vy: 0, vp: 0, zoom: 0, idle: true, busy: false, gen: 0, still: 0, seen: '', ratio: 2}, ps = new T.Scene(), pc = new T.PerspectiveCamera(70, 1, .1, 50);
+/* Surat 32 bo'lakdan iborat (pano/<n>h.bin 8K, m.bin 4K; tartibi pack.py da). Avval yengil nusxa ko'rinadi, keyin faqat
+   ko'rinayotgan bo'laklar alohida oqimda ochilib, har kadrda bittadan video xotiraga o'tadi: shuning uchun ekran qotmaydi. */
+const patch = (r, i, w, h) => { const c = i % 8, q = i >> 3, g = i < 0 ? new T.SphereGeometry(r, 48, 32) : new T.SphereGeometry(r, w, h, c * Math.PI / 4, Math.PI / 4, q * Math.PI / 4, Math.PI / 4), u = g.attributes.uv; g.scale(-1, 1, 1); for (let k = 0; k < u.count; k++) u.setY(k, 1 - u.getY(k)); g.computeBoundingSphere(); return g; };
+const ball360 = new T.Mesh(patch(20, -1), new T.MeshBasicMaterial({toneMapped: false, depthTest: false, depthWrite: false})); ps.add(ball360);
+const tiles = Array.from({length: 32}, (_, i) => { const m = new T.Mesh(patch(20, i, 8, 8), new T.MeshBasicMaterial({toneMapped: false, depthTest: false, depthWrite: false, transparent: true, opacity: 0})); m.renderOrder = 1; m.visible = false; m.frustumCulled = false; ps.add(m); return {m, c: m.geometry.boundingSphere.center.clone().normalize(), blob: null, st: 0, bmp: null}; }); // st: 0 kutmoqda, 1 ochilmoqda, 2 tayyor, 3 ekranda
+const bitmap = async b => { if (self.createImageBitmap) { try { return await createImageBitmap(b, {premultiplyAlpha: 'none', colorSpaceConversion: 'none'}); } catch (e) { try { return await createImageBitmap(b); } catch (x) {} } }
+  const i = new Image(), u = URL.createObjectURL(b); i.src = u; await new Promise((ok, no) => { i.onload = ok; i.onerror = no; }); URL.revokeObjectURL(u); return i; };
+const texture = (b, mip) => { const t = new T.Texture(b); t.encoding = T.sRGBEncoding; t.flipY = false; t.generateMipmaps = mip; t.minFilter = mip ? T.LinearMipmapLinearFilter : T.LinearFilter; if (mip) t.anisotropy = Math.min(4, R.capabilities.getMaxAnisotropy()); t.needsUpdate = true; t.onUpdate = () => { b.close?.(); t.onUpdate = null; }; return t; };
+const blobs = {}, base360 = n => blobs[n] ||= fetch(`pano/${n}s.webp?v=3`).then(r => { if (!r.ok) throw new Error('pano ' + n); return r.blob(); }).catch(e => { delete blobs[n]; throw e; });
+const setMap = (m, t) => { const o = m.map; m.map = t; if (!o !== !t) m.needsUpdate = true; if (o) o.dispose(); };
+const dropTile = t => { t.m.visible = false; t.m.material.opacity = 0; if (t.st === 3) setMap(t.m.material, null); t.bmp?.close?.(); t.bmp = null; t.st = 0; };
+let stream = null;
+function clear360() { stream?.abort(); stream = null; pano.gen++; for (const t of tiles) { dropTile(t); t.blob = null; } }
+async function stream360(n) { // bo'laklarni kelishi bilan taqsimlaydi
+  const ac = stream = new AbortController(), gen = pano.gen, need = W * R.getPixelRatio() * 360 / (tall ? 62 : 88), q = need > 4700 && (navigator.deviceMemory || 4) >= 4 ? 'h' : 'm';
+  const res = await fetch(`pano/${n}${q}.bin?v=3`, {signal: ac.signal}); if (!res.ok) throw new Error('pano ' + n + q);
+  let head = null, k = 0, buf = [], len = 0; const need1 = 260, join = () => { const a = new Uint8Array(len); let o = 0; for (const b of buf) { a.set(b, o); o += b.length; } return a; };
+  const feed = c => { buf.push(c); len += c.length; for (;;) { const want = head ? head[k]?.[1] : need1; if (want === undefined || len < want) return; const a = buf.length > 1 ? join() : buf[0]; const x = a.slice(0, want), rest = a.subarray(want); buf = rest.length ? [rest] : []; len = rest.length;
+    if (!head) { const d = new DataView(x.buffer); head = Array.from({length: 32}, (_, i) => [d.getUint32(4 + i * 8, true), d.getUint32(8 + i * 8, true)]); } else { if (gen === pano.gen) tiles[head[k][0]].blob = new Blob([x], {type: 'image/webp'}); k++; } } };
+  if (res.body?.getReader) { const rd = res.body.getReader(); for (;;) { const {done, value} = await rd.read(); if (done) break; feed(value); } } else feed(new Uint8Array(await res.arrayBuffer()));
+}
+const eye = new T.Vector3(), MAXT = matchMedia('(pointer:coarse)').matches ? 16 : 24;
+function tick360(dt) { // ko'rinayotgan bo'laklarni tanlash; true: qayta chizish kerak
+  pc.getWorldDirection(eye); const half = Math.hypot(Math.tan(pc.fov * RAD / 2), Math.tan(pc.fov * RAD / 2) * pc.aspect), ang = Math.atan(half) + .58, lim = Math.cos(Math.min(3, ang)); let ch = false, live = 0, busy = 0;
+  const gen = pano.gen; for (const t of tiles) { t.d = t.c.dot(eye); if (t.st) live++; if (t.st === 1) busy++; }
+  const by = [...tiles].sort((a, b) => b.d - a.d); let up = false;
+  for (const t of by) {
+    if (t.st === 2 && !up) { up = true; const x = texture(t.bmp, true); t.bmp = null; R.initTexture(x); setMap(t.m.material, x); t.m.visible = true; t.m.material.opacity = 0; t.m.material.transparent = true; t.st = 3; ch = true; }
+    else if (t.st === 0 && t.blob && t.d > lim && busy < 2) {
+      if (live >= MAXT) { const far = by[by.length - 1 - [...by].reverse().findIndex(o => o.st === 3)]; if (!far || far.st !== 3 || far.d > lim) continue; dropTile(far); live--; }
+      t.st = 1; busy++; live++; bitmap(t.blob).then(b => { if (gen !== pano.gen || t.st !== 1) return b.close?.(); t.bmp = b; t.st = 2; }, () => { t.st = 0; t.blob = null; });
+    }
+    if (t.st === 3 && t.m.material.opacity < 1) { t.m.material.opacity = Math.min(1, t.m.material.opacity + dt * 5); t.m.material.transparent = t.m.material.opacity < 1; ch = true; }
+    if (t.st === 3) t.m.visible = t.d > lim;
+  }
+  ball360.visible = tiles.some(t => t.d > lim && (t.st !== 3 || t.m.material.opacity < 1)); // hammasi tiniq bo'lsa, ostidagi yengil nusxa chizilmaydi
+  return ch;
+}
 const dir360 = (y, p, d = 10) => V(-Math.cos(y) * Math.cos(p), Math.sin(p), -Math.sin(y) * Math.cos(p)).multiplyScalar(d), wait = ms => new Promise(r => setTimeout(r, ms)), fade = $('#fade'), RAD = Math.PI / 180;
 async function go360(n, link) { // xonaga yoki keyingi nuqtaga kirish
   if (pano.busy) return; pano.busy = true; hover(-1); const ms = calm ? 0 : 420;
   try {
-    const small = load360(n, 's'); if (link) { pano.vy = pano.vp = 0; pano.aim = link; } else if (NODES[n].mark && mode === 'hall') tw = {a: copy(pose), k: 0, d: .9, dive: V(...NODES[n].mark).add(halls[0].root.position)};
+    stream?.abort(); const small = base360(n).then(bitmap); if (link) { pano.vy = pano.vp = 0; pano.aim = link; } else if (NODES[n].mark && mode === 'hall') tw = {a: copy(pose), k: 0, d: .9, dive: V(...NODES[n].mark).add(halls[0].root.position)};
     fade.className = 'on'; const [i] = await Promise.all([small, wait(ms)]);
-    show360(i); tw = null; pano.aim = null; pano.on = true; pano.n = n; pano.zoom = 0; pano.yaw = NODES[n].at[0] * RAD; pano.pit = NODES[n].at[1] * RAD; pano.vy = pano.vp = 0; mode = 'pano'; stage.className = 'room pano'; size(); ui();
-    fade.className = ''; NODES[n].go.forEach(g => load360(g[0], 's').catch(() => {}));
-    const need = W * R.getPixelRatio() * 360 / (tall ? 62 : 88), phone = matchMedia('(pointer:coarse)').matches, big = R.capabilities.maxTextureSize >= 8192, weak = (navigator.deviceMemory || 4) < 4;
-    const q = !big || weak ? 'm' : need > 5600 && !phone ? 'x' : 'l';
-    load360(n, q).then(i => { if (pano.on && pano.n === n) show360(i); }).catch(() => {});
+    clear360(); { const t = texture(i, false); R.initTexture(t); setMap(ball360.material, t); } tw = null; pano.still = 0; pano.aim = null; pano.on = true; pano.n = n; pano.zoom = 0; pano.yaw = NODES[n].at[0] * RAD; pano.pit = NODES[n].at[1] * RAD; pano.vy = pano.vp = 0; mode = 'pano'; stage.className = 'room pano'; size(); ui();
+    fade.className = ''; stream360(n).catch(e => e.name !== 'AbortError' && console.warn(e)).then(() => { if (pano.on && pano.n === n) NODES[n].go.forEach(g => base360(g[0]).catch(() => {})); });
   } catch (e) { console.error(e); fade.className = ''; tw = null; pano.aim = null; $('#rText').textContent = tr('err'); }
   pano.busy = false;
 }
 const copy = a => ({...a, p: a.p.clone(), t: a.t.clone()});
 function go(m, i) {
-  if (pano.busy) return; if (pano.on) { pano.on = false; pano.idle = true; size(); Object.assign(pose, copy(((mode = 'hall'), goal()))); fade.className = 'on'; setTimeout(() => fade.className = '', 60); if (m === 'hall') { tw = null; stage.className = m; ui(); return; } }
-  if (m === 'hall' && mode === 'street') { cur = i; setLamps(i); th = tall ? 1.05 : .55; ph = tall ? .72 : .86; }
+  if (pano.busy) return; if (pano.on) { pano.on = false; pano.idle = true; clear360(); size(); Object.assign(pose, copy(((mode = 'hall'), goal()))); fade.className = 'on'; setTimeout(() => fade.className = '', 60); if (m === 'hall') { tw = null; stage.className = m; ui(); return; } }
+  if (m === 'hall' && mode === 'street') { cur = i; setLamps(i); if (!i) setTimeout(() => [1, 4, 8, 6].forEach(n => base360(n).catch(() => {})), 1200); th = tall ? 1.05 : .55; ph = tall ? .72 : .86; }
   const fromRoom = mode === 'room' && m === 'room'; if (m === 'room') { room = i; yaw = pit = 0; }
   mode = m; stage.className = m; tw = {a: copy(pose), k: 0, d: calm ? .01 : fromRoom ? 1.5 : 1.9, hop: fromRoom}; ui();
 }
 function ui() {
   const b = BRANCH[cur]; $('#bName').textContent = tr(`b${cur}n`); $('#bAddr').textContent = tr('a' + cur); $('#bTel').textContent = b.tel; $('#bTel').href = 'tel:' + b.tel.replace(/\s/g, '');
   const N = pano.on && NODES[pano.n], q = N || ROOMS[room]; $('#rName').textContent = tr(q.k); $('#rText').textContent = info(q); $('#note').textContent = tr(mode === 'hall' && !cur ? 'note0' : 'note'); $('#start360').hidden = cur !== 0; $('#big').lastElementChild.textContent = tr(stage.hasAttribute('data-full') ? 'small' : 'big');
+  marks.forEach(m => m.sz = null); pano.seen = ''; R.shadowMap.needsUpdate = true;
   TABS.forEach(t => { t.e.hidden = t.b !== cur; t.e.textContent = tr(t.k); t.e.setAttribute('aria-pressed', t.b ? t.i === room : t.i === pano.n || N && N.of === t.i); });
   marks.forEach(m => { m.e.hidden = m.mode !== mode || (m.b !== undefined && m.b !== cur) || (m.node !== undefined && m.node !== pano.n); if (m.mode === 'street') m.e.replaceChildren(tr('b' + m.i), el('small', {textContent: tr('in')})); else m.e.textContent = tr(m.k); });
   if (N) TABS.find(t => !t.b && t.e.getAttribute('aria-pressed') === 'true')?.e.scrollIntoView({block: 'nearest', inline: 'center'});
@@ -304,7 +337,7 @@ function pick(e) { const r = cv.getBoundingClientRect(); ray.setFromCamera({x: (
   return best; }
 let dn = null;
 cv.onpointerdown = e => { dn = {x: e.clientX, y: e.clientY, m: 0}; cv.setPointerCapture(e.pointerId); };
-cv.onpointermove = e => { const bx = cv.getBoundingClientRect(); mx = (e.clientX - bx.left) / W * 2 - 1; my = (e.clientY - bx.top) / HT * 2 - 1;
+cv.onpointermove = e => { if (!pano.on) { const bx = cv.getBoundingClientRect(); mx = (e.clientX - bx.left) / W * 2 - 1; my = (e.clientY - bx.top) / HT * 2 - 1; }
   if (dn) { const dx = e.clientX - dn.x, dy = e.clientY - dn.y; dn.m += Math.abs(dx) + Math.abs(dy); dn.x = e.clientX; dn.y = e.clientY; if (dn.m > 6) stage.classList.add('drag');
     if (mode === 'hall') { th -= dx * .006; spin.v = 0; ph = Math.max(.35, Math.min(1.25, ph - dy * .004)); } if (mode === 'room') { yaw += dx * .004; pit += dy * .003; } if (pano.on) { pano.idle = false; const k = 2 * Math.atan(Math.tan(pc.fov * RAD / 2) * pc.aspect) / W * 1.15; pano.yaw -= dx * k; pano.pit += dy * k; pano.vy = -dx * k * 30; pano.vp = dy * k * 30; } }
   else if (e.pointerType === 'mouse' && mode !== 'room' && mode !== 'pano') { const i = pick(e); if (i !== hov) hover(i); } };
@@ -313,7 +346,7 @@ cv.onpointercancel = () => { dn = null; stage.classList.remove('drag'); }; cv.on
 
 /* ---------- o'lcham ---------- */
 let dpr = Math.min(devicePixelRatio || 1, 1.75);
-function size() { W = stage.clientWidth; HT = stage.clientHeight; tall = W / HT < .95; R.setPixelRatio(pano.on ? Math.min(devicePixelRatio || 1, 3) : dpr); // suratlar doim to'liq aniqlikda
+function size() { W = stage.clientWidth; HT = stage.clientHeight; tall = W / HT < .95; R.setPixelRatio(pano.on ? Math.min(devicePixelRatio || 1, pano.ratio) : dpr); marks.forEach(m => m.sz = null); pano.seen = ''; R.shadowMap.needsUpdate = true;
   R.setSize(W, HT, false); cam.aspect = W / HT;
   halls[0].root.position.set(tall ? 0 : -15.5, 0, tall ? -30 : 0); halls[1].root.position.set(tall ? 0 : 15.5, 0, 0); if (!tw) Object.assign(pose, copy(goal())); }
 new ResizeObserver(size).observe(stage); new IntersectionObserver(x => seen = x[0].isIntersecting).observe(stage);
@@ -321,12 +354,15 @@ new ResizeObserver(size).observe(stage); new IntersectionObserver(x => seen = x[
 /* ---------- kadr ---------- */
 const ease = k => k < .5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2, mix = (a, b, k) => a + (b - a) * k;
 let last = 0, slow = 0, P = V();
+const box2 = m => m.sz ||= [m.e.offsetWidth, m.e.offsetHeight], fresh = () => { marks.forEach(m => m.sz = null); pano.seen = ''; }; // yorliq o'lchamini har kadrda o'lchamaslik uchun
+document.fonts?.ready.then(() => fresh());
 function step360(dt) {
   if (pano.aim) { const k = Math.min(1, dt * 5); let d = pano.aim[0] - pano.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); pano.yaw += d * k; pano.pit += (pano.aim[1] - pano.pit) * k; pano.zoom = Math.min(1, pano.zoom + dt * 2.4); }
-  else if (!dn) { if (pano.idle && !calm) pano.yaw += dt * .035; pano.yaw += pano.vy * dt; pano.pit += pano.vp * dt; const f = Math.exp(-dt * 4); pano.vy *= f; pano.vp *= f; }
+  else if (!dn) { if (pano.idle && !calm && pano.still < 9) { pano.still += dt; pano.yaw += dt * .045 * Math.min(1, 9 - pano.still); } pano.yaw += pano.vy * dt; pano.pit += pano.vp * dt; const f = Math.exp(-dt * 4); pano.vy *= f; pano.vp *= f; }
   pano.pit = Math.max(-1.15, Math.min(1.25, pano.pit)); pc.aspect = W / HT; const h = tall ? 62 : 88; pc.fov = Math.min(84, 2 * Math.atan(Math.tan(h * RAD / 2) / pc.aspect) / RAD) * (1 - .3 * ease(pano.zoom)); pc.updateProjectionMatrix(); pc.lookAt(dir360(pano.yaw, pano.pit)); pc.updateMatrixWorld();
-  for (const m of marks) if (m.mode === 'pano' && m.node === pano.n) { P.copy(m.dir).applyMatrix4(pc.matrixWorldInverse); const w = m.e.offsetWidth, vis = P.z < -1; P.copy(m.dir).project(pc); const x = (P.x + 1) / 2 * W - w / 2, y = (1 - P.y) / 2 * HT - m.e.offsetHeight / 2, ok = vis && x > -w && x < W; m.e.style.visibility = ok ? '' : 'hidden'; if (ok) { m.e.style.transform = `translate(${x}px,${Math.max(70, y)}px)`; m.e.style.opacity = pano.aim ? 0 : 1; } }
-  R.render(ps, pc);
+  const ch = tick360(dt), key = `${pano.yaw.toFixed(4)},${pano.pit.toFixed(4)},${pc.fov.toFixed(2)},${W},${HT},${pano.n},${!!pano.aim}`; if (!ch && key === pano.seen) return; // hech narsa o'zgarmasa, chizilmaydi
+  if (key !== pano.seen) for (const m of marks) if (m.mode === 'pano' && m.node === pano.n) { P.copy(m.dir).applyMatrix4(pc.matrixWorldInverse); const [w, h] = box2(m), vis = P.z < -1; P.copy(m.dir).project(pc); const x = (P.x + 1) / 2 * W - w / 2, y = (1 - P.y) / 2 * HT - h / 2, ok = vis && x > -w && x < W; m.e.style.visibility = ok ? '' : 'hidden'; if (ok) { m.e.style.transform = `translate(${x.toFixed(1)}px,${Math.max(70, y).toFixed(1)}px)`; m.e.style.opacity = pano.aim ? 0 : 1; } }
+  pano.seen = key; R.render(ps, pc);
 }
 function step(dt, time) {
   if (pano.on) return step360(dt);
@@ -342,12 +378,12 @@ function step(dt, time) {
   const c = halls[cur].root.position; if (!cur) halls[0].ceil.visible = false; const inR = Math.max(0, Math.min(1, (6 - cam.position.y) / 4)) * dk; inner.position.copy(c); inner.children.forEach(l => l.intensity = l.userData.i * mix(.5, .85, dk)); sun.intensity = 1.15 * dk * (1 - inR * .72); sun.position.set(c.x - 8, 22, c.z + 9); sun.target.position.copy(c); hemi.intensity = mix(.55, .6, dk) - inR * .28;
   street.cars.forEach(k => { const u = k.userData; u.x += u.dir * u.v * dt * (calm ? 0 : 1); if (Math.abs(u.x) > 75) u.x = -75 * u.dir; k.position.set(u.x, 0, u.z + u.dir * 1.9); });
   const put = []; // yorliqlar bir-birini yopmasin
-  for (const m of marks) if (m.mode === mode && !m.e.hidden) { P.copy(m.at()).project(cam); const w = m.e.offsetWidth, h = m.e.offsetHeight; put.push({m, w, h, x: Math.max(8, Math.min(W - w - 8, (P.x + 1) / 2 * W - w / 2)), y: Math.max(62, (1 - P.y) / 2 * HT - h - 18)}); }
+  for (const m of marks) if (m.mode === mode && !m.e.hidden) { P.copy(m.at()).project(cam); const [w, h] = box2(m); put.push({m, w, h, x: Math.max(8, Math.min(W - w - 8, (P.x + 1) / 2 * W - w / 2)), y: Math.max(62, (1 - P.y) / 2 * HT - h - 18)}); }
   put.sort((a, b) => a.y - b.y).forEach((q, i) => { for (const o of put.slice(0, i)) if (q.x < o.x + o.w + 4 && o.x < q.x + q.w + 4 && q.y < o.y + o.h + 4) q.y = o.y + o.h + 4; q.m.e.style.transform = `translate(${q.x}px,${q.y}px)`; q.m.e.style.opacity = tw ? Math.max(0, tw.k * 4 - 3) : 1; });
   R.render(scene, cam);
 }
 function frame(ms) { requestAnimationFrame(frame); if (!seen || window.HOLD) { last = ms; return; } const raw = (ms - last) / 1000, dt = Math.min(.05, raw); last = ms;
-  if (pano.on) slow = 0; else if (raw > .034) slow++; else slow = Math.max(0, slow - 1); if (slow > 50 && dpr > .8) { dpr = Math.max(.8, dpr * .8); slow = 0; size(); } step(dt, ms / 1000); }
+  if (pano.on) { if (dn || pano.aim) { if (raw > .045) slow += 2; else slow = Math.max(0, slow - 1); if (slow > 40 && pano.ratio > 1) { pano.ratio = Math.max(1, pano.ratio * .75); slow = 0; size(); } } } else if (raw > .034) slow++; else slow = Math.max(0, slow - 1); if (!pano.on && slow > 50 && dpr > .8) { dpr = Math.max(.8, dpr * .8); slow = 0; size(); } step(dt, ms / 1000); }
 addEventListener('ng-lang', ui); document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { // pastdagi suratlar sayrni o'sha xonada ochadi
   if (cur) { cur = 0; setLamps(0); } if (mode === 'room') mode = 'street'; tw = null; th = tall ? 1.05 : .55; ph = tall ? .72 : .86; $('.frame').scrollIntoView({behavior: calm ? 'auto' : 'smooth', block: 'center'}); go360(+b.dataset.go); });
 window.NG = {step, go, go360, pano, size}; setLamps(0); ui(); size(); step(0, 0); requestAnimationFrame(frame); $('#load').classList.add('off');
